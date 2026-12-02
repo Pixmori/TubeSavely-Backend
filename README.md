@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/Cosymentx/TubeSavely/master/assets/images/ic_logo.png" width="96" alt="TubeSavely Logo"/>
+<img src="https://raw.githubusercontent.com/Pixmori/TubeSavely/dev/assets/images/ic_logo.png" width="96" alt="TubeSavely Logo"/>
 
 # TubeSavely-Server
 
@@ -13,7 +13,7 @@
 [![Redis](https://img.shields.io/badge/Redis-6.x%2B-DC382D?logo=redis)](https://redis.io/)
 [![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?logo=docker)](https://docker.com/)
 [![API Docs](https://img.shields.io/badge/Docs-Swagger-black?logo=swagger)](https://tube-savely-server.vercel.app/docs)
-[![Stars](https://img.shields.io/github/stars/Cosymentx/TubeSavely-Server?style=social)](https://github.com/Cosymentx/TubeSavely-Server)
+[![Stars](https://img.shields.io/github/stars/Pixmori/TubeSavely-Server?style=social)](https://github.com/Pixmori/TubeSavely-Server)
 
 </div>
 
@@ -29,9 +29,9 @@ TubeSavely 是一套完整的跨平台音视频解析与下载解决方案，由
 
 | 项目 / 客户端 | 技术栈 | 职责与定位 | 仓库地址 | 在线体验 / 交付物 |
 | :--- | :--- | :--- | :--- | :--- |
-| **TubeSavely** | Flutter 3 + Dart | iOS / Android / Windows / macOS / Linux 客户端，提供原生交互与桌面端视频转换/压缩 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely-02569B?logo=flutter)](https://github.com/Cosymentx/TubeSavely) | [Releases 下载](https://github.com/Cosymentx/TubeSavely/releases) |
-| **TubeSavely-Vue** | Vue 3 + TypeScript + Vite | 现代化响应式 Web 端，无须安装即开即用，支持在线解析、格式筛选与下载 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Vue-4FC08D?logo=vuedotjs)](https://github.com/Cosymentx/TubeSavely-Vue) | [访问 Web 演示站](https://tube-savely-vue.vercel.app) |
-| **TubeSavely-Server** (当前仓库) | Python 3 + FastAPI + yt-dlp | 核心音视频解析引擎、任务队列、多平台提取、支付积分与下载分发 API | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Server-3776AB?logo=python)](https://github.com/Cosymentx/TubeSavely-Server) | [Swagger API 文档](https://tube-savely-server.vercel.app/docs) |
+| **TubeSavely** | Flutter 3 + Dart | iOS / Android / Windows / macOS / Linux 客户端，提供原生交互与桌面端视频转换/压缩 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely-02569B?logo=flutter)](https://github.com/Pixmori/TubeSavely) | [Releases 下载](https://github.com/Pixmori/TubeSavely/releases) |
+| **TubeSavely-Vue** | Vue 3 + TypeScript + Vite | 现代化响应式 Web 端，无须安装即开即用，支持在线解析、格式筛选与下载 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Vue-4FC08D?logo=vuedotjs)](https://github.com/Pixmori/TubeSavely-Vue) | [访问 Web 演示站](https://tube-savely-vue.vercel.app) |
+| **TubeSavely-Server** (当前仓库) | Python 3 + FastAPI + yt-dlp | 核心音视频解析引擎、任务队列、多平台提取、支付积分与下载分发 API | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Server-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | [Swagger API 文档](https://tube-savely-server.vercel.app/docs) |
 
 ---
 
@@ -117,7 +117,7 @@ python -m unittest tests.test_yt_dlp_vendor -v
 
 ```bash
 # 1. 克隆代码仓库
-git clone https://github.com/Cosymentx/TubeSavely-Server.git
+git clone https://github.com/Pixmori/TubeSavely-Server.git
 cd TubeSavely-Server
 
 # 2. 创建并激活虚拟环境
