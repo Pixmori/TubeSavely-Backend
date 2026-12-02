@@ -1,7 +1,10 @@
 import os
+import json
 from pydantic_settings import BaseSettings
 
 def load_env_file():
+    if os.environ.get("VERCEL"):
+        return
     # 根据环境变量加载不同的配置文件
     env_file = ".env.production" if os.environ.get("PRODUCTION", "").lower() == "true" else ".env"
     if os.path.exists(env_file):
@@ -18,10 +21,11 @@ class Settings(BaseSettings):
     # JWT配置
     SECRET_KEY: str = os.environ.get("SECRET_KEY", "")
     ALGORITHM: str = os.environ.get("ALGORITHM", "HS256")
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", 60 * 24 * 7))
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", 60 * 24))
+    REFRESH_TOKEN_EXPIRE_DAYS: int = int(os.environ.get("REFRESH_TOKEN_EXPIRE_DAYS", "30"))
     
     # CORS配置
-    BACKEND_CORS_ORIGINS: list = eval(os.environ.get("BACKEND_CORS_ORIGINS", '["http://localhost:5173", "http://127.0.0.1:5173"]'))
+    BACKEND_CORS_ORIGINS: list[str] = json.loads(os.environ.get("BACKEND_CORS_ORIGINS", '["http://localhost:5173", "http://127.0.0.1:5173"]'))
     
     # 环境配置
     PRODUCTION: bool = os.environ.get("PRODUCTION", "false").lower() == "true"
@@ -35,7 +39,7 @@ class Settings(BaseSettings):
 
     # Redis配置
     REDIS_HOST: str = os.environ.get("REDIS_HOST", "localhost")
-    REDIS_PORT: str = os.environ.get("REDIS_HOST", "6379")
+    REDIS_PORT: str = os.environ.get("REDIS_PORT", "6379")
     REDIS_PASSWORD: str = os.environ.get("REDIS_PASSWORD", "")
     REDIS_URL: str = os.environ.get("REDIS_URL", "redis://localhost:6379")
 
@@ -60,9 +64,19 @@ class Settings(BaseSettings):
     # Facebook OAuth2
     FACEBOOK_CLIENT_ID: str = os.environ.get("FACEBOOK_CLIENT_ID", "")
     FACEBOOK_CLIENT_SECRET: str = os.environ.get("FACEBOOK_CLIENT_SECRET", "")
-    FACEBOOK_AUTHORIZE_URL: str = os.environ.get("FACEBOOK_AUTHORIZE_URL", "https://www.facebook.com/v12.0/dialog/oauth")
-    FACEBOOK_TOKEN_URL: str = os.environ.get("FACEBOOK_TOKEN_URL", "https://graph.facebook.com/v12.0/oauth/access_token")
-    FACEBOOK_API_BASE_URL: str = os.environ.get("FACEBOOK_API_BASE_URL", "https://graph.facebook.com/v12.0/me")
+    FACEBOOK_GRAPH_VERSION: str = os.environ.get("FACEBOOK_GRAPH_VERSION") or "v12.0"
+    FACEBOOK_AUTHORIZE_URL: str = os.environ.get(
+        "FACEBOOK_AUTHORIZE_URL",
+        f"https://www.facebook.com/{FACEBOOK_GRAPH_VERSION}/dialog/oauth"
+    )
+    FACEBOOK_TOKEN_URL: str = os.environ.get(
+        "FACEBOOK_TOKEN_URL",
+        f"https://graph.facebook.com/{FACEBOOK_GRAPH_VERSION}/oauth/access_token"
+    )
+    FACEBOOK_API_BASE_URL: str = os.environ.get(
+        "FACEBOOK_API_BASE_URL",
+        f"https://graph.facebook.com/{FACEBOOK_GRAPH_VERSION}/me"
+    )
 
     # WeChat OAuth2
     WECHAT_APP_ID: str = os.environ.get("WECHAT_APP_ID", "")
@@ -95,6 +109,7 @@ class Settings(BaseSettings):
 
     # Creem配置
     CREEM_API_KEY: str = os.environ.get("CREEM_API_KEY", "")
+    CREEM_WEBHOOK_SECRET: str = os.environ.get("CREEM_WEBHOOK_SECRET", "")
     CREEM_API_BASE_URL :str = os.environ.get("CREEM_API_BASE_URL", "https://test-api.creem.io/v1/checkouts")
     
     # 微信支付配置
@@ -113,9 +128,41 @@ class Settings(BaseSettings):
     MINIO_ACCESS_KEY: str = os.environ.get("MINIO_ACCESS_KEY", "")  # 与 MINIO_ROOT_USER 相同
     MINIO_SECRET_KEY: str = os.environ.get("MINIO_SECRET_KEY", "")  # 与 MINIO_ROOT_PASSWORD 相同
     MINIO_BUCKET_NAME: str = os.environ.get("MINIO_BUCKET_NAME", "")
-    MINIO_SECURE: bool = False  # 如果使用 HTTPS 则设为 True
+    MINIO_SECURE: bool = os.environ.get("MINIO_SECURE", "false").lower() == "true"
+
+    VIDEO_PROXY: str = os.environ.get("VIDEO_PROXY", "")
+    YOUTUBE_COOKIES_BASE64: str = os.environ.get("YOUTUBE_COOKIES_BASE64", "")
+    YOUTUBE_PROXY: str | None = os.environ.get("YOUTUBE_PROXY")
+    YOUTUBE_DOWNLOAD_MAX_CONCURRENCY: int = int(os.environ.get("YOUTUBE_DOWNLOAD_MAX_CONCURRENCY", "3"))
+    YOUTUBE_DOWNLOAD_MAX_PER_USER: int = int(os.environ.get("YOUTUBE_DOWNLOAD_MAX_PER_USER", "1"))
+    YOUTUBE_DOWNLOAD_QUEUE_SIZE: int = int(os.environ.get("YOUTUBE_DOWNLOAD_QUEUE_SIZE", "6"))
+    YOUTUBE_MAX_DURATION_SECONDS: int = int(os.environ.get("YOUTUBE_MAX_DURATION_SECONDS", "3600"))
+    YOUTUBE_MAX_FILE_MB: int = int(os.environ.get("YOUTUBE_MAX_FILE_MB", "1024"))
+    DOUYIN_COOKIES_BASE64: str = os.environ.get("DOUYIN_COOKIES_BASE64", "")
+    TIKTOK_COOKIES_BASE64: str = os.environ.get("TIKTOK_COOKIES_BASE64", "")
+    DOUYIN_PROXY: str | None = os.environ.get("DOUYIN_PROXY")
+    TIKTOK_PROXY: str | None = os.environ.get("TIKTOK_PROXY")
+    EXTERNAL_PARSE_TOKEN: str = os.environ.get("EXTERNAL_PARSE_TOKEN", "")
+    VIDEO_PARSE_CREDITS_COST: int = int(os.environ.get("VIDEO_PARSE_CREDITS_COST", "3"))
+    CONVERT_TASK_CREDITS_COST: int = int(os.environ.get("CONVERT_TASK_CREDITS_COST", "5"))
+    GENERATE_TASK_CREDITS_COST: int = int(os.environ.get("GENERATE_TASK_CREDITS_COST", "10"))
+    ENABLE_TASKS: bool = os.environ.get("ENABLE_TASKS", "false").lower() == "true"
+    FALLBACK_PARSE_CLIENT_ID: str = os.environ.get("FALLBACK_PARSE_CLIENT_ID", "")
+    FALLBACK_PARSE_SIGN: str = os.environ.get("FALLBACK_PARSE_SIGN", "")
 
     class Config:
         case_sensitive = True
 
 settings = Settings()
+
+if settings.PRODUCTION:
+    missing = [
+        name for name in ("SECRET_KEY", "DATABASE_URL", "REDIS_URL")
+        if not os.environ.get(name)
+    ]
+    if missing:
+        raise RuntimeError(
+            "Missing required production environment variables: " + ", ".join(missing)
+        )
+    if len(settings.SECRET_KEY) < 32:
+        raise RuntimeError("SECRET_KEY must be at least 32 characters in production")

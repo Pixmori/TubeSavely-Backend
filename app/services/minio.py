@@ -5,20 +5,24 @@ from minio import Minio
 from minio.error import S3Error
 from fastapi import UploadFile
 import uuid
+from functools import cached_property
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
 class MinioService:
-    def __init__(self):
-        self.client = Minio(
+    @cached_property
+    def client(self):
+        client = Minio(
             settings.MINIO_ENDPOINT,
             access_key=settings.MINIO_ACCESS_KEY,
             secret_key=settings.MINIO_SECRET_KEY,
             secure=settings.MINIO_SECURE
         )
-        self._ensure_bucket_exists()
+        if not client.bucket_exists(settings.MINIO_BUCKET_NAME):
+            client.make_bucket(settings.MINIO_BUCKET_NAME)
+        return client
     
     def _ensure_bucket_exists(self):
         """确保存储桶存在"""

@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response, Request
 from sqlalchemy.orm import Session
 from typing import Dict
 import requests
+import hmac
 from urllib.parse import urlencode
 
 from app.core import deps
@@ -11,6 +12,7 @@ from app.schemas.token import Token
 from app.schemas.response import ApiResponse
 from app.schemas.user import User
 from app.services.user import create_or_update_user
+from app.api.v1.endpoints.auth import set_refresh_cookie
 
 router = APIRouter()
 
@@ -23,7 +25,7 @@ def get_oauth_redirect_url(provider: str) -> str:
 
 
 @router.get("/{provider}/url", response_model=ApiResponse[Dict[str, str]])
-async def get_oauth_url(provider: str, state: str):
+async def get_oauth_url(provider: str, state: str, response: Response):
     """
     Generate OAuth URL with state parameter
     """
@@ -77,12 +79,21 @@ async def get_oauth_url(provider: str, state: str):
                 data=None
             )
 
+        response.set_cookie(
+            key="oauth_state",
+            value=state,
+            max_age=600,
+            httponly=True,
+            secure=settings.PRODUCTION,
+            samesite="none" if settings.PRODUCTION else "lax",
+            path=f"{settings.API_V1_STR}/auth/oauth",
+        )
         return ApiResponse(data={"url": authorize_url})
 
     except Exception as e:
         return ApiResponse(
             code=500,
-            msg=f"Failed to generate {provider} OAuth URL: {str(e)}",
+            msg=f"Failed to generate {provider} OAuth URL",
             data=None
         )
 
@@ -92,12 +103,24 @@ async def oauth_callback(
         provider: str,
         code: str,
         state: str,
+        response: Response,
+        request: Request,
         db: Session = Depends(deps.get_db)
 ):
     """
     Process OAuth callback
     """
     try:
+        saved_state = request.cookies.get("oauth_state")
+        if not saved_state or not hmac.compare_digest(saved_state, state):
+            return ApiResponse(code=400, msg="OAuth state mismatch", data=None)
+        response.delete_cookie(
+            key="oauth_state",
+            path=f"{settings.API_V1_STR}/auth/oauth",
+            secure=settings.PRODUCTION,
+            samesite="none" if settings.PRODUCTION else "lax",
+        )
+
         oauth = get_oauth_provider(provider)
 
         if provider == "google":
@@ -211,6 +234,7 @@ async def oauth_callback(
             "oauth_id": db_user.oauth_id
         }
         access_token = create_oauth_token(token_data, provider)
+        set_refresh_cookie(response, db_user.email)
 
         # Return response in the correct format using the User model
         return ApiResponse(data=Token(
@@ -222,6 +246,6 @@ async def oauth_callback(
     except Exception as e:
         return ApiResponse(
             code=500,
-            msg=f"Failed to process {provider} OAuth callback: {str(e)}",
+            msg=f"Failed to process {provider} OAuth callback",
             data=None
         )

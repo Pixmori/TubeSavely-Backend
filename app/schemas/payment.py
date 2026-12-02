@@ -8,6 +8,7 @@ class PaymentBase(BaseModel):
     credits: int
     amount: Decimal
     payment_method: str
+    currency: str = 'USD'
 
 class PaymentCreate(PaymentBase):
     """创建支付订单模型"""
@@ -27,6 +28,10 @@ class Payment(PaymentBase):
     status: str
     created_at: datetime
     paid_at: Optional[datetime] = None
+    refunded_at: Optional[datetime] = None
+    disputed_at: Optional[datetime] = None
+    credit_reversal_applied: bool = False
+    reversal_reason: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -35,6 +40,7 @@ class PaymentResponse(BaseModel):
     """支付响应模型"""
     order_id: str
     amount: Decimal
+    currency: str = 'USD'
     credits: int
     payment_url: str
 

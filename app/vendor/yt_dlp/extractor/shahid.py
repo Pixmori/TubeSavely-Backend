@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import re
 
 from .aws import AWSIE
@@ -15,12 +16,19 @@ from ..utils import (
 )
 
 
-import os
-
-
 class ShahidBaseIE(AWSIE):
     _AWS_PROXY_HOST = 'api2.shahid.net'
-    _AWS_API_KEY = os.environ.get('SHAHID_AWS_API_KEY', '')
+    @property
+    def _AWS_API_KEY(self):
+        return self._aws_credential("SHAHID_AWS_API_KEY")
+
+    @staticmethod
+    def _aws_credential(name):
+        value = os.getenv(name)
+        if value:
+            return value
+        raise ExtractorError(f"Missing {name} for Shahid extraction", expected=True)
+
     _VALID_URL_BASE = r'https?://shahid\.mbc\.net/[a-z]{2}/'
 
     def _handle_error(self, e):
@@ -39,8 +47,8 @@ class ShahidBaseIE(AWSIE):
         try:
             return self._aws_execute_api({
                 'uri': '/proxy/v2/' + path,
-                'access_key': os.environ.get('SHAHID_AWS_ACCESS_KEY', ''),
-                'secret_key': os.environ.get('SHAHID_AWS_SECRET_KEY', ''),
+                'access_key': self._aws_credential("SHAHID_AWS_ACCESS_KEY"),
+                'secret_key': self._aws_credential("SHAHID_AWS_SECRET_KEY"),
             }, video_id, query)
         except ExtractorError as e:
             if isinstance(e.cause, HTTPError):

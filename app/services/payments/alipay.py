@@ -1,5 +1,6 @@
 from typing import Optional
 from decimal import Decimal
+from functools import cached_property
 from alipay import AliPay
 from alipay.utils import AliPayConfig
 
@@ -7,8 +8,13 @@ from app.core.config import settings
 
 class AlipayService:
     def __init__(self):
-        """初始化支付宝客户端"""
-        self.client = AliPay(
+        self.return_url_template = f"{settings.FRONTEND_URL}/payment/result?internal_order_id={{order_id}}&status=success"
+        self.notify_url = f"{settings.API_URL}/api/v1/payments/webhook/alipay"
+
+    @cached_property
+    def client(self):
+        """Load payment credentials when an Alipay operation is requested."""
+        return AliPay(
             appid=settings.ALIPAY_APP_ID,
             app_notify_url=None,
             app_private_key_string=settings.ALIPAY_PRIVATE_KEY,
@@ -17,9 +23,6 @@ class AlipayService:
             debug=not settings.PRODUCTION,
             config=AliPayConfig(timeout=15) 
         )
-        # 移除硬编码的order_id，将在create_payment方法中动态设置
-        self.return_url_template = f"{settings.FRONTEND_URL}/payment/result?internal_order_id={{order_id}}&status=success"
-        self.notify_url = f"{settings.API_URL}/api/v1/payments/webhook/alipay"
 
     def create_payment(self, order_id: str, amount: Decimal, currency: str, description: str) -> Optional[str]:
         """创建支付宝支付订单"""
