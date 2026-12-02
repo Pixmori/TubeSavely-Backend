@@ -1,0 +1,99 @@
+# 定义服务编排配置
+services:
+  # API服务配置
+  api:
+    build: .  # 使用当前目录的Dockerfile构建镜像
+    ports:
+      - "9527:9527"  # 将容器的9527端口映射到主机的9527端口
+    volumes:
+      - ./downloads:/app/downloads  # 挂载下载文件目录
+      - ./logs:/app/logs  # 挂载日志目录
+    environment:  # 设置环境变量
+      - MYSQL_HOST=141.148.147.47  # MySQL主机名
+      - MYSQL_PORT=3306  # MySQL端口
+      - MYSQL_USER=tubesavely  # MySQL用户名
+      - MYSQL_PASSWORD=tubesavely  # MySQL密码
+      - MYSQL_DATABASE=tubesavely  # MySQL数据库名
+      - REDIS_HOST=141.148.147.47 # Redis主机名
+      - REDIS_PORT=6379  # Redis端口
+      - REDIS_PASSWORD=1q2w3e4r5t~Q  # Redis密码
+    # depends_on:  # 依赖服务配置
+    #   db:  # 依赖MySQL服务
+    #     condition: service_healthy  # 等待MySQL服务健康检查通过
+    #   redis:  # 依赖Redis服务
+    #     condition: service_healthy  # 等待Redis服务健康检查通过
+    deploy:  # 部署配置
+      resources:  # 资源限制配置
+        limits:  # 最大资源限制
+          cpus: '1'  # CPU限制为1核
+          memory: 1G  # 内存限制为1GB
+        reservations:  # 资源预留配置
+          cpus: '0.5'  # 预留0.5核CPU
+          memory: 512M  # 预留512MB内存
+    healthcheck:  # 健康检查配置
+      test: ["CMD", "curl", "-f", "http://localhost:9527/api/v1/health"]  # 健康检查命令
+      interval: 30s  # 检查间隔
+      timeout: 10s  # 超时时间
+      retries: 3  # 重试次数
+      start_period: 5s  # 启动等待时间
+    restart: unless-stopped  # 除非手动停止，否则自动重启
+    networks:
+      - app-network  # 连接到app-network网络
+
+  # MySQL数据库服务配置
+  # db:
+  #   image: mysql:8.0  # 使用MySQL 8.0镜像
+  #   # ports:  # 数据库端口映射（已注释，仅内部访问）
+  #   #   - "3306:3306"
+  #   environment:  # MySQL环境变量配置
+  #     - MYSQL_DATABASE=tubesavely  # 数据库名
+  #     - MYSQL_USER=tubesavely  # 用户名
+  #     - MYSQL_PASSWORD=tubesavely  # 密码
+  #     - MYSQL_ROOT_PASSWORD=tubesavely  # root密码
+  #   command: ["--default-authentication-plugin=caching_sha2_password"]  # MySQL认证插件配置
+  #   volumes:
+  #     - mysql_data:/var/lib/mysql  # 持久化MySQL数据
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: '1'  # CPU限制为1核
+  #         memory: 1G  # 内存限制为1GB
+  #   healthcheck:  # MySQL健康检查配置
+  #     test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u$$MYSQL_USER", "-p$$MYSQL_PASSWORD"]
+  #     interval: 10s  # 检查间隔
+  #     timeout: 5s  # 超时时间
+  #     retries: 5  # 重试次数
+  #   restart: unless-stopped  # 除非手动停止，否则自动重启
+  #   networks:
+  #     - app-network  # 连接到app-network网络
+
+  # Redis缓存服务配置
+  # redis:
+  #   image: redis:6-alpine  # 使用Redis 6 Alpine版本镜像
+  #   # ports:  # Redis端口映射（已注释，仅内部访问）
+  #   #   - "6379:6379"
+  #   volumes:
+  #     - redis_data:/data  # 持久化Redis数据
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: '0.5'  # CPU限制为0.5核
+  #         memory: 512M  # 内存限制为512MB
+  #   healthcheck:  # Redis健康检查配置
+  #     test: ["CMD", "redis-cli", "ping"]  # 健康检查命令
+  #     interval: 10s  # 检查间隔
+  #     timeout: 5s  # 超时时间
+  #     retries: 5  # 重试次数
+  #   restart: unless-stopped  # 除非手动停止，否则自动重启
+  #   networks:
+  #     - app-network  # 连接到app-network网络
+
+# 定义持久化数据卷
+# volumes:
+#   mysql_data:  # MySQL数据持久化卷
+#   redis_data:  # Redis数据持久化卷
+
+# 定义网络配置
+networks:
+  app-network:  # 应用网络
+    driver: bridge  # 使用bridge驱动

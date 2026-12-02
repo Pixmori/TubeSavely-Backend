@@ -1,0 +1,8 @@
+DROP TABLE IF EXISTS alembic_version;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS videos;
+DROP TABLE IF EXISTS video_user_relations;
+DROP TABLE IF EXISTS tasks;
+DROP TABLE IF EXISTS feedbacks;
+DROP TABLE IF EXISTS credits;
+DROP TABLE IF EXISTS payments;

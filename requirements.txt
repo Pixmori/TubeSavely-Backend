@@ -1,0 +1,111 @@
+﻿# FastAPI and Web Framework Dependencies
+fastapi==0.115.8
+uvicorn==0.34.0
+starlette==0.45.3
+python-multipart==0.0.20
+email_validator==2.2.0
+fastapi-limiter==0.1.6
+
+# Authentication and Security
+python-jose==3.4.0
+passlib==1.7.4
+bcrypt==4.2.1
+cryptography==44.0.1
+Authlib==1.5.0
+ecdsa==0.19.0
+pyOpenSSL==25.0.0
+
+# Database and ORM
+SQLAlchemy==2.0.38
+alembic==1.14.1
+PyMySQL==1.1.1
+greenlet==3.1.1
+
+# Payment Gateway Dependencies
+stripe==7.11.0
+paypalrestsdk==1.13.2
+python-alipay-sdk==3.3.0
+wechatpayv3==1.3.8
+
+
+# Cache and Rate Limiting
+aioredis==2.0.1
+redis==5.3.0b5
+ratelimiter==1.2.0.post0
+async-timeout==5.0.1
+
+# Configuration and Environment
+pydantic==2.11.0a2
+pydantic-settings==2.8.0
+pydantic_core==2.29.0
+python-dotenv==1.0.1
+annotated-types==0.7.0
+
+# HTTP and Network
+requests==2.32.3
+httpx==0.28.1
+httpcore==1.0.5
+h11==0.13.0
+websockets==15.0
+urllib3==2.3.0
+anyio==3.7.1
+sniffio==1.3.1
+idna==3.10
+certifi==2025.1.31
+charset-normalizer==3.4.1
+
+# Media Processing and QR Code
+qrcode==8.0
+Pillow==11.1.0
+django-qrcode==0.3
+mutagen==1.47.0
+pypng==0.20220715.0
+
+# HTML and XML Processing
+lxml==5.3.1
+cssselect==1.2.0
+parsel==1.10.0
+w3lib==2.3.1
+PyYAML==6.0.1
+
+# Development and Testing Tools
+black==25.1.0
+flake8==7.1.2
+mypy==1.15.0
+pytest==8.3.4
+pytest-asyncio==0.25.3
+pytest-cov==6.0.0
+coverage==7.6.12
+isort==6.0.0
+
+# Development Dependencies
+pycodestyle==2.12.1
+pyflakes==3.2.0
+mccabe==0.7.0
+mypy-extensions==1.0.0
+platformdirs==4.3.6
+pathspec==0.12.1
+click==8.1.8
+colorama==0.4.6
+dnspython==2.7.0
+fake-useragent==1.5.1
+Brotli==1.1.0
+cffi==1.17.1
+future==1.0.0
+iniconfig==2.0.0
+itsdangerous==2.2.0
+jmespath==1.0.1
+Mako==1.3.9
+MarkupSafe==3.0.2
+packaging==24.2
+pluggy==1.5.0
+pyasn1==0.4.8
+pycparser==2.22
+pycryptodomex==3.21.0
+rsa==4.9
+setuptools==75.8.0
+six==1.17.0
+typing_extensions==4.12.2
+wheel==0.45.1
+PyExecJS==1.5.1
+minio==7.1.11
