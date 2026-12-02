@@ -1,4 +1,4 @@
-﻿aioredis==2.0.1
+aioredis==2.0.1
 alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.7.0
