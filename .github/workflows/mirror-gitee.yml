@@ -20,6 +20,7 @@ jobs:
       - name: Push the GitHub branch to Gitee
         shell: bash
         run: |
+          set -euo pipefail
           if [[ -z "$GITEE_USERNAME" || -z "$GITEE_TOKEN" ]]; then
             echo '::error::Set the GITEE_USERNAME and GITEE_TOKEN Actions secrets.'
             exit 1
@@ -41,7 +42,7 @@ jobs:
           git init --bare "$RUNNER_TEMP/gitee-mirror.git"
           cd "$RUNNER_TEMP/gitee-mirror.git"
           git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/master
-                    NEW_TARGET="https://gitee.com/raccoonet/TubeSavely-Backend.git"
+          NEW_TARGET="https://gitee.com/raccoonet/TubeSavely-Backend.git"
           LEGACY_TARGET="https://gitee.com/raccoonet/TubeSavely-Server.git"
           if git ls-remote "$NEW_TARGET" HEAD >/dev/null 2>&1; then
             TARGET="$NEW_TARGET"
