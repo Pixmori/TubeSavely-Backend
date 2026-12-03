@@ -1,4 +1,4 @@
-name: Mirror to Gitee
+name: Mirror to Gitee and GitLab
 
 on:
   push:
@@ -8,7 +8,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: mirror-to-gitee
+  group: mirror-to-multiple-hosts
+  cancel-in-progress: false
 
 jobs:
   mirror:
@@ -16,42 +17,63 @@ jobs:
     env:
       GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
       GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+      GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
     steps:
-      - name: Push the GitHub branch to Gitee
+      - name: Push the GitHub branch to Gitee and GitLab
         shell: bash
         run: |
           set -euo pipefail
           if [[ -z "$GITEE_USERNAME" || -z "$GITEE_TOKEN" ]]; then
-            echo '::error::Set the GITEE_USERNAME and GITEE_TOKEN Actions secrets.'
+            echo '::error::Set GITEE_USERNAME and GITEE_TOKEN in GitHub Actions secrets.'
             exit 1
           fi
 
-          export GIT_ASKPASS="$RUNNER_TEMP/gitee-askpass"
+          export GIT_ASKPASS="$RUNNER_TEMP/mirror-askpass"
           export GIT_TERMINAL_PROMPT=0
           cat > "$GIT_ASKPASS" <<'EOF'
           #!/bin/sh
           case "$1" in
-            Username*) printf '%s\n' "$GITEE_USERNAME" ;;
-            Password*) printf '%s\n' "$GITEE_TOKEN" ;;
+            *gitlab.com*)
+              case "$1" in
+                Username*) printf '%s\\n' 'oauth2' ;;
+                Password*) printf '%s\\n' "$GITLAB_TOKEN" ;;
+                *) exit 1 ;;
+              esac
+              ;;
+            *gitee.com*)
+              case "$1" in
+                Username*) printf '%s\\n' "$GITEE_USERNAME" ;;
+                Password*) printf '%s\\n' "$GITEE_TOKEN" ;;
+                *) exit 1 ;;
+              esac
+              ;;
             *) exit 1 ;;
           esac
           EOF
           chmod 700 "$GIT_ASKPASS"
           trap 'rm -f "$GIT_ASKPASS"' EXIT
 
-          git init --bare "$RUNNER_TEMP/gitee-mirror.git"
-          cd "$RUNNER_TEMP/gitee-mirror.git"
+          git init --bare "$RUNNER_TEMP/repository-mirror.git"
+          cd "$RUNNER_TEMP/repository-mirror.git"
           git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/master
-          NEW_TARGET="https://gitee.com/raccoonet/TubeSavely-Backend.git"
-          LEGACY_TARGET="https://gitee.com/raccoonet/TubeSavely-Server.git"
-          if git ls-remote "$NEW_TARGET" HEAD >/dev/null 2>&1; then
-            TARGET="$NEW_TARGET"
-            echo "Using renamed Gitee repository: TubeSavely-Backend"
-          elif git ls-remote "$LEGACY_TARGET" HEAD >/dev/null 2>&1; then
-            TARGET="$LEGACY_TARGET"
+
+          NEW_GITEE_TARGET="https://gitee.com/raccoonet/TubeSavely-Backend.git"
+          LEGACY_GITEE_TARGET="https://gitee.com/raccoonet/TubeSavely-Server.git"
+          if git ls-remote "$NEW_GITEE_TARGET" HEAD >/dev/null 2>&1; then
+            GITEE_TARGET="$NEW_GITEE_TARGET"
+            echo "Using renamed Gitee repository."
+          elif git ls-remote "$LEGACY_GITEE_TARGET" HEAD >/dev/null 2>&1; then
+            GITEE_TARGET="$LEGACY_GITEE_TARGET"
             echo "Using legacy Gitee repository until it is renamed."
           else
             echo "::error::Neither the new nor legacy Gitee repository is accessible."
             exit 1
           fi
-          git push "$TARGET" FETCH_HEAD:refs/heads/github-mirror
+          git push "$GITEE_TARGET" FETCH_HEAD:refs/heads/github-mirror
+
+          if [[ -n "$GITLAB_TOKEN" ]]; then
+            echo "Pushing to GitLab: https://gitlab.com/cosyment/TubeSavely-Backend.git"
+            git push "https://gitlab.com/cosyment/TubeSavely-Backend.git" FETCH_HEAD:refs/heads/master
+          else
+            echo "::warning::GITLAB_TOKEN is not configured; GitLab mirror was skipped."
+          fi
