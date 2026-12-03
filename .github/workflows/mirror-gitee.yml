@@ -35,15 +35,15 @@ jobs:
           case "$1" in
             *gitlab.com*)
               case "$1" in
-                Username*) printf '%s\\n' 'oauth2' ;;
-                Password*) printf '%s\\n' "$GITLAB_TOKEN" ;;
+                Username*) printf '%s\n' 'oauth2' ;;
+                Password*) printf '%s\n' "$GITLAB_TOKEN" ;;
                 *) exit 1 ;;
               esac
               ;;
             *gitee.com*)
               case "$1" in
-                Username*) printf '%s\\n' "$GITEE_USERNAME" ;;
-                Password*) printf '%s\\n' "$GITEE_TOKEN" ;;
+                Username*) printf '%s\n' "$GITEE_USERNAME" ;;
+                Password*) printf '%s\n' "$GITEE_TOKEN" ;;
                 *) exit 1 ;;
               esac
               ;;
