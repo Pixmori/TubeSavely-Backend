@@ -41,4 +41,4 @@ jobs:
           git init --bare "$RUNNER_TEMP/gitee-mirror.git"
           cd "$RUNNER_TEMP/gitee-mirror.git"
           git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/master
-          git push https://gitee.com/raccoonet/tubesavely-server.git FETCH_HEAD:refs/heads/github-mirror
+          git push https://gitee.com/raccoonet/TubeSavely-Server.git FETCH_HEAD:refs/heads/github-mirror
