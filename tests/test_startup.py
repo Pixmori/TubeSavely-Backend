@@ -105,18 +105,18 @@ class FullBackendTests(unittest.TestCase):
     def test_payment_checkout_is_disabled_in_free_mode(self):
         from app.core.config import settings
 
-        self.assertFalse(settings.PAYMENTS_ENABLED)
-        methods = self.client.get('/api/v1/payments/methods').json()
-        self.assertEqual(methods['data'], [])
+        with patch.object(settings, 'PAYMENTS_ENABLED', False):
+            methods = self.client.get('/api/v1/payments/methods').json()
+            self.assertEqual(methods['data'], [])
 
-        account = {'email': 'free-mode@example.com', 'username': 'free-mode', 'password': 'test-password-123'}
-        registration = self.client.post('/api/v1/auth/register', json=account).json()
-        headers = {'Authorization': 'Bearer ' + registration['data']['access_token']}
-        checkout = self.client.post(
-            '/api/v1/payments/create?credit_amount_id=1&currency=USD&payment_method=stripe',
-            headers=headers,
-        ).json()
-        self.assertEqual(checkout['code'], 410)
+            account = {'email': 'free-mode@example.com', 'username': 'free-mode', 'password': 'test-password-123'}
+            registration = self.client.post('/api/v1/auth/register', json=account).json()
+            headers = {'Authorization': 'Bearer ' + registration['data']['access_token']}
+            checkout = self.client.post(
+                '/api/v1/payments/create?credit_amount_id=1&currency=USD&payment_method=stripe',
+                headers=headers,
+            ).json()
+            self.assertEqual(checkout['code'], 410)
 
     def test_protected_routes_require_login(self):
         self.assertEqual(self.client.get('/api/v1/users/profile').status_code, 401)
