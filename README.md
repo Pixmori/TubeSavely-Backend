@@ -15,7 +15,7 @@ English | [简体中文](./README.zh-CN.md)
 [![Redis](https://img.shields.io/badge/Redis-6.x%2B-DC382D?logo=redis)](https://redis.io/)
 [![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?logo=docker)](https://docker.com/)
 [![API Docs](https://img.shields.io/badge/Docs-Swagger-black?logo=swagger)](https://tube-savely-server.vercel.app/docs)
-[![Stars](https://img.shields.io/github/stars/Pixmori/TubeSavely-Backend?style=social)](https://github.com/Pixmori/TubeSavely-Server)
+[![Stars](https://img.shields.io/github/stars/Pixmori/TubeSavely-Server?style=social)](https://github.com/Pixmori/TubeSavely-Server)
 
 </div>
 
@@ -33,7 +33,7 @@ TubeSavely consists of three projects for parsing and downloading media across p
 | :--- | :--- | :--- | :--- | :--- |
 | **TubeSavely** | Flutter 3 + Dart | iOS / Android / Windows / macOS / Linux native client with desktop conversion and compression | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely-02569B?logo=flutter)](https://github.com/Pixmori/TubeSavely) | [Releases](https://github.com/Pixmori/TubeSavely/releases) |
 | **TubeSavely-Vue** | Vue 3 + TypeScript + Vite | Responsive web client for parsing, format selection, and downloads | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Vue-4FC08D?logo=vuedotjs)](https://github.com/Pixmori/TubeSavely-Vue) | [Official website](https://tubesavely.com) |
-| **TubeSavely-Backend** (this repository) | Python 3 + FastAPI + yt-dlp | Media extraction, task queue, media processing, and download API | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Server-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | [Swagger API docs](https://tube-savely-server.vercel.app/docs) |
+| **TubeSavely-Backend** (this repository) | Python 3 + FastAPI + yt-dlp | Media extraction, task queue, media processing, and download API | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Backend-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | [Swagger API docs](https://tube-savely-server.vercel.app/docs) |
 
 ---
 
@@ -118,7 +118,7 @@ python -m unittest tests.test_yt_dlp_vendor -v
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/Pixmori/TubeSavely-Server.git
+git clone https://github.com/Pixmori/TubeSavely-Server.git TubeSavely-Backend
 cd TubeSavely-Backend
 
 # 2. Create and activate a virtual environment
