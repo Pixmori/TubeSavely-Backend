@@ -4,7 +4,7 @@
 
 # TubeSavely-Server
 
-**The official TubeSavely backend for media parsing, task scheduling, payments, and credits, built with Python, FastAPI, and yt-dlp.**
+**The official TubeSavely backend for multi-platform media extraction, download orchestration, and processing, built with Python, FastAPI, and yt-dlp.**
 
 English | [简体中文](./README.zh-CN.md)
 
@@ -32,8 +32,8 @@ TubeSavely consists of three projects for parsing and downloading media across p
 | Project | Stack | Role | Repository | Demo or downloads |
 | :--- | :--- | :--- | :--- | :--- |
 | **TubeSavely** | Flutter 3 + Dart | iOS / Android / Windows / macOS / Linux native client with desktop conversion and compression | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely-02569B?logo=flutter)](https://github.com/Pixmori/TubeSavely) | [Releases](https://github.com/Pixmori/TubeSavely/releases) |
-| **TubeSavely-Vue** | Vue 3 + TypeScript + Vite | Responsive web client for parsing, format selection, and downloads | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Vue-4FC08D?logo=vuedotjs)](https://github.com/Pixmori/TubeSavely-Vue) | [Live web app](https://tube-savely-vue.vercel.app) |
-| **TubeSavely-Server** (this repository) | Python 3 + FastAPI + yt-dlp | Media extraction, task queue, payments, credits, and download API | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Server-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | [Swagger API docs](https://tube-savely-server.vercel.app/docs) |
+| **TubeSavely-Vue** | Vue 3 + TypeScript + Vite | Responsive web client for parsing, format selection, and downloads | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Vue-4FC08D?logo=vuedotjs)](https://github.com/Pixmori/TubeSavely-Vue) | [Official website](https://tubesavely.com) |
+| **TubeSavely-Server** (this repository) | Python 3 + FastAPI + yt-dlp | Media extraction, task queue, media processing, and download API | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Server-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | [Swagger API docs](https://tube-savely-server.vercel.app/docs) |
 
 ---
 
@@ -41,8 +41,8 @@ TubeSavely consists of three projects for parsing and downloading media across p
 
 - ⚡ **Video parsing**. Uses vendored yt-dlp and the Deno JavaScript runtime to support over 1,800 sites, including YouTube, Bilibili, and TikTok.
 - 🛡️ **Authentication**. Supports OAuth2 sign-in with Google, GitHub, WeChat, and Facebook, plus JWT authentication.
-- 💳 **Payments**. Integrates Alipay, WeChat Pay, PayPal, Stripe, and Airwallex.
-- 💎 **Credit ledger**. Tracks atomic deductions, top-ups, and billing history.
+- 🆓 **Free-use service model**. Media parsing and downloads are designed to work without credit deductions or paid subscriptions.
+- 🗂️ **Account-linked history**. Authenticated users can access their own parsing and download records.
 - 🔄 **Background tasks**. Supports media downloads, FFmpeg transcoding, compression, and delivery.
 - 🚦 **Rate limiting**. Uses Redis and fastapi-limiter with separate limits for anonymous requests, authenticated requests, and downloads.
 
@@ -58,7 +58,6 @@ TubeSavely consists of three projects for parsing and downloading media across p
 - **JavaScript challenges and runtime** — Deno 2.9.5 and yt-dlp-ejs 0.8.0
 - **Media processing** — FFmpeg and ffprobe
 - **Security and authentication** — python-jose (JWT) and Passlib (Argon2 and bcrypt)
-- **Payment SDKs** — PayPal, Stripe, Alipay, WeChat Pay, and Airwallex
 - **Containers and deployment** — Docker and Docker Compose
 
 ---
@@ -90,7 +89,7 @@ base64 < youtube.txt | tr -d '\n' | pbcopy
 - Mount Netscape-format files at `cookies/douyin.txt` and `cookies/tiktok.txt` for local or Docker runs. On Vercel, set the encrypted `DOUYIN_COOKIES_BASE64` and `TIKTOK_COOKIES_BASE64` variables using the same encoding as YouTube, then redeploy. Keep cookie files out of Git.
 - Both platforms inherit `VIDEO_PROXY` by default. Set `DOUYIN_PROXY` or `TIKTOK_PROXY` to override it. An empty value selects a direct connection. Each extraction session keeps the same network route.
 - For a local anonymous Douyin session, install `playwright`, run `playwright install chromium`, then run `python scripts/refresh_douyin_cookies.py`. The script opens a fresh browser session and saves cookies to the Git-ignored `cookies/douyin.txt` with permissions set to 600. For Vercel, encode the file, update `DOUYIN_COOKIES_BASE64`, and redeploy. If the platform requires manual verification, visit it normally and export cookies manually. Playwright is a local-only dependency.
-- Verification challenges, rejected signatures, network errors, and inaccessible posts have distinct messages. If an older cookie file lacks required session data, export it again. Photo albums return application code `422` without a credit charge. Full album downloads are pending.
+- Verification challenges, rejected signatures, network errors, and inaccessible posts have distinct messages. If an older cookie file lacks required session data, export it again. Photo albums return application code `422`. Full album downloads are pending.
 - The signing module comes from [Evil0ctal/Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/tree/d8f874cd5b647b0ca087a57b15a458c3864439fa/src/dtk/signing/native) at `d8f874c`. Its Apache-2.0 license and NOTICE are in `app/vendor/short_video_signing/`. The extraction design references [JoeanAmier/TikTokDownloader](https://github.com/JoeanAmier/TikTokDownloader/tree/473c90ff70c663cfb69310fff2b8d5192f200661/src/extract) without incorporating GPL source.
 
 #### Runtime and Extractor Checks
@@ -217,11 +216,6 @@ docker compose logs -f api
 | **Media** | `GET` | `/api/v1/videos/parse` | Parse a URL for formats and resolutions |
 | | `POST` | `/api/v1/videos` | Create a media download task |
 | | `GET` | `/api/v1/videos/history` | List download history |
-| **Payments** | `POST` | `/api/v1/payments/create` | Create a credit purchase order |
-| | `POST` | `/api/v1/payments/webhook/{provider}` | Receive asynchronous payment notifications |
-| | `GET` | `/api/v1/payments/orders` | List top-up transactions |
-| **Credits** | `GET` | `/api/v1/credits` | Get the current credit balance |
-| | `GET` | `/api/v1/credits/history` | List deductions and top-ups |
 | **Tasks** | `POST` | `/api/v1/tasks/convert` | Submit a media conversion task |
 | | `GET` | `/api/v1/tasks/{task_id}` | Get background task progress |
 
@@ -267,14 +261,14 @@ python -m unittest tests.test_yt_dlp_vendor -v
 
 This project is licensed under the [MIT License](LICENSE).
 
-### Downloads and Credits
+### Free Downloads
 
-A successful parse costs 3 credits. With insufficient credits, the request leaves the balance and parse history untouched. Send a bearer token and `{"url":"original post URL","format_id":"parsed format ID"}` to `POST /api/v1/videos/download` to stream a format you previously parsed. The download uses the existing charge, and the server uses the stored parse record to resolve the media URL. Error pages are returned as errors.
+Media parsing and downloads are free to use and do not require credit deductions. Send a bearer token and `{"url":"original post URL","format_id":"parsed format ID"}` to `POST /api/v1/videos/download` to stream a format you previously parsed. The server uses the stored parse record to resolve the media URL and verify ownership. Error pages are returned as errors.
 
 TikTok posts without captions use the creator's display name as the title and leave the description empty. Post ID, duration in seconds, resolution, and file size are separate fields. Only administrators can manage packages, manually adjust credits, or list users. Profile updates cannot change credits or grant administrator privileges.
 
 ### YouTube Download Sessions
 
-Higher-quality YouTube formats often have separate video and audio streams. The download endpoint reuses the parse session's headers, cookies, and network route, downloads segments through yt-dlp, and merges them with FFmpeg. It can refresh a rejected URL. Downloading carries no additional credit charge, and `include_audio=false` keeps the video silent. Request headers and routing information stay in server-side parse records.
+Higher-quality YouTube formats often have separate video and audio streams. The download endpoint reuses the parse session's headers, cookies, and network route, downloads segments through yt-dlp, and merges them with FFmpeg. It can refresh a rejected URL. Downloads are free, and `include_audio=false` keeps the video silent. Request headers and routing information stay in server-side parse records.
 
 If `YOUTUBE_PROXY` is unset, it inherits `VIDEO_PROXY`. Set it to an empty value for a direct connection or configure it independently of Douyin and TikTok. FFmpeg is provided by `imageio-ffmpeg==0.6.0`. Login challenges may still require a valid platform session or network route, and successful parsing does not guarantee CDN access. The design references [YoutubeDownloader's stream merging](https://github.com/Tyrrrz/YoutubeDownloader/blob/prime/YoutubeDownloader.Core/Downloading/VideoDownloader.cs) and [YoutubeExplode's segmented downloads](https://github.com/Tyrrrz/YoutubeExplode/blob/5d7f8343e73ee8361474a9113e983dce2e8af2f3/YoutubeExplode/Videos/Streams/MediaStream.cs) without copying source.
