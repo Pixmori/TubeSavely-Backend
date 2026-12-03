@@ -143,7 +143,9 @@ class Settings(BaseSettings):
     DOUYIN_PROXY: str | None = os.environ.get("DOUYIN_PROXY")
     TIKTOK_PROXY: str | None = os.environ.get("TIKTOK_PROXY")
     EXTERNAL_PARSE_TOKEN: str = os.environ.get("EXTERNAL_PARSE_TOKEN", "")
-    VIDEO_PARSE_CREDITS_COST: int = int(os.environ.get("VIDEO_PARSE_CREDITS_COST", "3"))
+    # Checkout creation is disabled by default while TubeSavely runs in free mode.
+    PAYMENTS_ENABLED: bool = os.environ.get("PAYMENTS_ENABLED", "false").lower() == "true"
+    VIDEO_PARSE_CREDITS_COST: int = 0
     CONVERT_TASK_CREDITS_COST: int = int(os.environ.get("CONVERT_TASK_CREDITS_COST", "5"))
     GENERATE_TASK_CREDITS_COST: int = int(os.environ.get("GENERATE_TASK_CREDITS_COST", "10"))
     ENABLE_TASKS: bool = os.environ.get("ENABLE_TASKS", "false").lower() == "true"
