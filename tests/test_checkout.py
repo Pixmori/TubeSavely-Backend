@@ -14,6 +14,15 @@ from sqlalchemy.orm import sessionmaker
 
 
 class CheckoutTests(FullBackendTests):
+    def setUp(self):
+        super().setUp()
+        self._payments_enabled_patch = patch.object(settings, 'PAYMENTS_ENABLED', True)
+        self._payments_enabled_patch.start()
+
+    def tearDown(self):
+        self._payments_enabled_patch.stop()
+        super().tearDown()
+
     def create_account(self):
         credentials = {
             'email': 'checkout@example.com',
