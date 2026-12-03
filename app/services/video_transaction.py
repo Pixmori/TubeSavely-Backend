@@ -1,22 +1,21 @@
 from sqlalchemy.orm import Session
 
 from app.models.video import Video
-from app.models.credit import Credit
 from app.models.user import User
 from app.schemas.video import VideoBase
-from app.services.credit import InsufficientCreditsError
 
 
 def complete_video_transaction(
     db: Session,
     user: User,
     video_data: VideoBase,
-    credits_cost: int = 3
+    credits_cost: int = 0,
 ):
-    """Persist a successful extraction and charge the user atomically."""
-    if credits_cost <= 0:
-        raise ValueError("credits_cost must be greater than zero")
+    """Persist a successful extraction for the authenticated user without charging credits.
 
+    The credits_cost argument remains for call-site compatibility during rollout;
+    free mode always records zero and never mutates the user's balance or ledger.
+    """
     try:
         locked_user = (
             db.query(User)
@@ -25,8 +24,6 @@ def complete_video_transaction(
             .with_for_update()
             .one()
         )
-        if locked_user.credits < credits_cost:
-            raise InsufficientCreditsError("Insufficient credits for this operation")
 
         video = Video(
             original_url=video_data.url,
@@ -39,25 +36,14 @@ def complete_video_transaction(
             author=video_data.author,
             formats=[{**f.model_dump(), 'download_headers': f.download_headers,
                       'direct_download': f.direct_download} for f in video_data.formats],
-            credits_cost=credits_cost,
+            credits_cost=0,
         )
         db.add(video)
         db.flush()
-
         video.users.append(locked_user)
-        locked_user.credits -= credits_cost
-
-        db.add(Credit(
-            user_id=locked_user.id,
-            credits=-credits_cost,
-            action="Consume",
-            type=2,
-            description=f"Video extraction: {video_data.title}",
-        ))
 
         db.commit()
         db.refresh(video)
-        db.refresh(locked_user)
         return video
     except Exception:
         db.rollback()

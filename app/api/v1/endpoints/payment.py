@@ -33,6 +33,8 @@ airwallex_service = AirwallexService()
 
 @router.get('/methods', response_model=ApiResponse[List[dict]])
 def get_payment_methods():
+    if not settings.PAYMENTS_ENABLED:
+        return ApiResponse(data=[])
     methods = []
     if settings.STRIPE_SECRET_KEY:
         methods.append({'id': 'stripe', 'name': 'Card (Stripe)', 'currencies': ['USD', 'CNY']})
@@ -64,7 +66,9 @@ def create_payment(
     currency: str,
     payment_method: str
 ):
-    """Create payment order"""
+    """Create payment order (disabled while the product is in free mode)."""
+    if not settings.PAYMENTS_ENABLED:
+        return ApiResponse(code=410, msg="Payments are currently disabled. TubeSavely is free to use.", data=None)
     try:
         currency = currency.upper()
         if currency not in {'CNY', 'USD'}:

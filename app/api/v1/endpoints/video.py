@@ -58,8 +58,6 @@ async def parse(
 ):
     """Parse video URL to get video information"""
     try:
-        if current_user is not None and current_user.credits < settings.VIDEO_PARSE_CREDITS_COST:
-            return ApiResponse(code=402, msg='积分不足，请充值后重新解析。', data=None)
         logger.info(f"comming here: {url}")
         if not url:
             return ApiResponse(
