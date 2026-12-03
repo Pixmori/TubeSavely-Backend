@@ -4,7 +4,7 @@
 
 # TubeSavely-Server
 
-**TubeSavely 官方后端服务 — 基于 Python 3 + FastAPI + yt-dlp 构建的高性能音视频解析、任务调度与支付积分 API 引擎**
+**TubeSavely 官方后端服务 — 基于 Python 3 + FastAPI + yt-dlp 构建的多平台音视频解析、下载调度与媒体处理引擎**
 
 [English](./README.md) | 简体中文
 
@@ -32,8 +32,8 @@ TubeSavely 是一套完整的跨平台音视频解析与下载解决方案，由
 | 项目 / 客户端 | 技术栈 | 职责与定位 | 仓库地址 | 在线体验 / 交付物 |
 | :--- | :--- | :--- | :--- | :--- |
 | **TubeSavely** | Flutter 3 + Dart | iOS / Android / Windows / macOS / Linux 客户端，提供原生交互与桌面端视频转换/压缩 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely-02569B?logo=flutter)](https://github.com/Pixmori/TubeSavely) | [Releases 下载](https://github.com/Pixmori/TubeSavely/releases) |
-| **TubeSavely-Vue** | Vue 3 + TypeScript + Vite | 现代化响应式 Web 端，无须安装即开即用，支持在线解析、格式筛选与下载 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Vue-4FC08D?logo=vuedotjs)](https://github.com/Pixmori/TubeSavely-Vue) | [访问 Web 演示站](https://tube-savely-vue.vercel.app) |
-| **TubeSavely-Server** (当前仓库) | Python 3 + FastAPI + yt-dlp | 核心音视频解析引擎、任务队列、多平台提取、支付积分与下载分发 API | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Server-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | [Swagger API 文档](https://tube-savely-server.vercel.app/docs) |
+| **TubeSavely-Vue** | Vue 3 + TypeScript + Vite | 现代化响应式 Web 端，无须安装即开即用，支持在线解析、格式筛选与下载 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Vue-4FC08D?logo=vuedotjs)](https://github.com/Pixmori/TubeSavely-Vue) | [官方网站](https://tubesavely.com) |
+| **TubeSavely-Server** (当前仓库) | Python 3 + FastAPI + yt-dlp | 核心音视频解析引擎、任务队列、多平台提取与下载分发 API | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Server-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | [Swagger API 文档](https://tube-savely-server.vercel.app/docs) |
 
 ---
 
@@ -41,8 +41,8 @@ TubeSavely 是一套完整的跨平台音视频解析与下载解决方案，由
 
 - ⚡ **高性能视频解析**：基于深度定制的 yt-dlp 内置引擎与 Deno JavaScript 运行时，支持 YouTube、B站、TikTok 等 1800+ 站点解析。
 - 🛡️ **账号与权限认证**：集成 OAuth2 (Google, GitHub, WeChat, Facebook) 社交登录及安全 JWT Token 鉴权。
-- 💳 **全渠道支付集成**：支持支付宝 (Alipay)、微信支付 (WeChat Pay)、PayPal、Stripe (信用卡) 以及 Airwallex。
-- 💎 **积分账本与计费闭环**：原子化积分消耗、充值入账与历史账单审计。
+- 🆓 **免费使用模式**：音视频解析与下载不再依赖积分扣除或付费订阅。
+- 🗂️ **账号历史记录**：登录用户可以访问自己名下的解析与下载记录。
 - 🔄 **任务编排与格式转换**：支持后台音视频下载、FFmpeg 转码、压缩与分发。
 - 🚦 **多层级限流防护**：基于 Redis 与 fastapi-limiter 的分布式速率限制（未认证/认证/下载分级限制）。
 
@@ -217,11 +217,6 @@ docker compose logs -f api
 | **视频** | `GET` | `/api/v1/videos/parse` | 提交链接解析视频格式与清晰度 |
 | | `POST` | `/api/v1/videos` | 创建视频下载任务 |
 | | `GET` | `/api/v1/videos/history` | 查询下载历史列表 |
-| **支付** | `POST` | `/api/v1/payments/create` | 发起积分购买订单 |
-| | `POST` | `/api/v1/payments/webhook/{provider}`| 第三方支付结果异步回调 |
-| | `GET` | `/api/v1/payments/orders` | 查询充值交易流水 |
-| **积分** | `GET` | `/api/v1/credits` | 查询账户积分余额 |
-| | `GET` | `/api/v1/credits/history` | 查询积分消耗与充值流水 |
 | **任务** | `POST` | `/api/v1/tasks/convert` | 提交视频转码与格式转换任务 |
 | | `GET` | `/api/v1/tasks/{task_id}` | 查询后台异步任务进度 |
 
@@ -267,14 +262,14 @@ python -m unittest tests.test_yt_dlp_vendor -v
 
 本项目采用 [MIT License](LICENSE) 授权许可。
 
-### 下载与积分
+### 免费解析与下载
 
-成功解析扣除 3 积分，余额不足时不会创建解析记录或产生负余额。`POST /api/v1/videos/download` 接收 `{"url":"原始作品链接","format_id":"解析结果中的格式ID"}`，携带 Bearer Token 即可流式下载本人已解析的格式，下载不重复扣分。下载地址由服务端解析记录确定，错误页面不会作为视频返回。
+音视频解析与下载免费使用，不再扣除积分。`POST /api/v1/videos/download` 接收 `{"url":"原始作品链接","format_id":"解析结果中的格式ID"}`，携带 Bearer Token 即可流式下载本人已解析的格式。服务端通过已有解析记录确定媒体地址并校验归属，错误页面不会作为视频返回。
 
 TikTok 作品没有发布文案时，标题使用作者昵称，描述保持为空；作品 ID、秒数时长、分辨率和文件大小按独立字段返回。套餐管理、人工修改积分和用户列表需要管理员权限，普通用户不能通过资料更新修改积分或申请管理员身份。
 
 ### YouTube 下载会话
 
-YouTube 的高画质通常分为独立视频与音轨。下载接口使用原解析的客户端请求头、Cookie 和网络路由，由 yt-dlp 分段下载，再通过 FFmpeg 合并；旧地址被拒绝时会尝试刷新。下载不会重复扣积分，`include_audio=false` 可以保留无声视频模式。请求头和路由信息仅保存在服务端解析记录中，不随 API 响应返回。
+YouTube 的高画质通常分为独立视频与音轨。下载接口使用原解析的客户端请求头、Cookie 和网络路由，由 yt-dlp 分段下载，再通过 FFmpeg 合并；旧地址被拒绝时会尝试刷新。下载免费，`include_audio=false` 可以保留无声视频模式。请求头和路由信息仅保存在服务端解析记录中，不随 API 响应返回。
 
 `YOUTUBE_PROXY` 未设置时继承 `VIDEO_PROXY`，显式设置为空表示直连，可与抖音、TikTok 分别配置。FFmpeg 由 `imageio-ffmpeg==0.6.0` 提供；遇到登录验证仍需要有效平台会话或可用出口，解析成功不等于视频 CDN 一定允许下载。设计对照 [YoutubeDownloader 的音视频下载组合](https://github.com/Tyrrrz/YoutubeDownloader/blob/prime/YoutubeDownloader.Core/Downloading/VideoDownloader.cs) 和 [YoutubeExplode 的分段下载](https://github.com/Tyrrrz/YoutubeExplode/blob/5d7f8343e73ee8361474a9113e983dce2e8af2f3/YoutubeExplode/Videos/Streams/MediaStream.cs)，未复制其源码。
