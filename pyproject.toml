@@ -11,9 +11,9 @@ license = "MIT"
 dynamic = ["dependencies"]
 
 [project.urls]
-Homepage = "https://github.com/Pixmori/TubeSavely-Backend"
+Homepage = "https://github.com/Pixmori/TubeSavely-Server"
 "Flutter app" = "https://github.com/Pixmori/TubeSavely"
-"Web client" = "https://github.com/Pixmori/TubeSavely-Web"
+"Web client" = "https://github.com/Pixmori/TubeSavely-Vue"
 "API documentation" = "https://tube-savely-server.vercel.app/docs"
 Issues = "https://github.com/Pixmori/TubeSavely-Backend/issues"
 
