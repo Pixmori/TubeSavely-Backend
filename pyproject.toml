@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tubesavely-server"
+version = "1.0.0"
+description = "Complete TubeSavely API backend"
+requires-python = ">=3.13"
+license = "MIT"
+dynamic = ["dependencies"]
+
+[project.urls]
+Homepage = "https://github.com/Pixmori/TubeSavely-Server"
+"Flutter app" = "https://github.com/Pixmori/TubeSavely"
+"Vue web client" = "https://github.com/Pixmori/TubeSavely-Vue"
+"API documentation" = "https://tube-savely-server.vercel.app/docs"
+Issues = "https://github.com/Pixmori/TubeSavely-Server/issues"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.packages.find]
+include = ["app", "app.*"]
