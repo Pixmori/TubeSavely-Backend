@@ -1,0 +1,44 @@
+name: Mirror to Gitee
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: mirror-to-gitee
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
+      GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+    steps:
+      - name: Push the GitHub branch to Gitee
+        shell: bash
+        run: |
+          if [[ -z "$GITEE_USERNAME" || -z "$GITEE_TOKEN" ]]; then
+            echo '::error::Set the GITEE_USERNAME and GITEE_TOKEN Actions secrets.'
+            exit 1
+          fi
+
+          export GIT_ASKPASS="$RUNNER_TEMP/gitee-askpass"
+          export GIT_TERMINAL_PROMPT=0
+          cat > "$GIT_ASKPASS" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            Username*) printf '%s\n' "$GITEE_USERNAME" ;;
+            Password*) printf '%s\n' "$GITEE_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          EOF
+          chmod 700 "$GIT_ASKPASS"
+          trap 'rm -f "$GIT_ASKPASS"' EXIT
+
+          git init --bare "$RUNNER_TEMP/gitee-mirror.git"
+          cd "$RUNNER_TEMP/gitee-mirror.git"
+          git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/master
+          git push https://gitee.com/raccoonet/tubesavely-server.git FETCH_HEAD:refs/heads/github-mirror
