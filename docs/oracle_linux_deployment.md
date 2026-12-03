@@ -5,8 +5,8 @@
 ## 配置
 
 ```bash
-git clone https://github.com/Cosymentx/TubeSavely-Backend.git tubesavely-server
-cd tubesavely-server
+git clone https://github.com/Pixmori/TubeSavely-Server.git tubesavely-backend
+cd tubesavely-backend
 cp .env.example .env.production
 chmod 600 .env.production
 mkdir -p downloads logs cookies
