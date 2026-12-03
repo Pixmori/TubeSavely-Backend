@@ -53,8 +53,8 @@ app = FastAPI(
     description=(
         "TubeSavely Python API for users, video extraction, credits, and payments.\n\n"
         "Related projects: [Flutter app](https://github.com/Pixmori/TubeSavely), "
-        "[Web client](https://github.com/Pixmori/TubeSavely-Web), "
-        "[Python backend](https://github.com/Pixmori/TubeSavely-Backend)."
+        "[Web client](https://github.com/Pixmori/TubeSavely-Vue), "
+        "[Python backend](https://github.com/Pixmori/TubeSavely-Server)."
     ),
     docs_url=None if settings.PRODUCTION else "/docs",
     redoc_url=None if settings.PRODUCTION else "/redoc",
