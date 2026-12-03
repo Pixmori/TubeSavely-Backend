@@ -5,7 +5,7 @@
 ## 配置
 
 ```bash
-git clone https://github.com/Cosymentx/TubeSavely-Server.git tubesavely-server
+git clone https://github.com/Cosymentx/TubeSavely-Backend.git tubesavely-server
 cd tubesavely-server
 cp .env.example .env.production
 chmod 600 .env.production
