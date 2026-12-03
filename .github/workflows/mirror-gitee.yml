@@ -41,4 +41,16 @@ jobs:
           git init --bare "$RUNNER_TEMP/gitee-mirror.git"
           cd "$RUNNER_TEMP/gitee-mirror.git"
           git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/master
-          git push https://gitee.com/raccoonet/TubeSavely-Server.git FETCH_HEAD:refs/heads/github-mirror
+                    NEW_TARGET="https://gitee.com/raccoonet/TubeSavely-Backend.git"
+          LEGACY_TARGET="https://gitee.com/raccoonet/TubeSavely-Server.git"
+          if git ls-remote "$NEW_TARGET" HEAD >/dev/null 2>&1; then
+            TARGET="$NEW_TARGET"
+            echo "Using renamed Gitee repository: TubeSavely-Backend"
+          elif git ls-remote "$LEGACY_TARGET" HEAD >/dev/null 2>&1; then
+            TARGET="$LEGACY_TARGET"
+            echo "Using legacy Gitee repository until it is renamed."
+          else
+            echo "::error::Neither the new nor legacy Gitee repository is accessible."
+            exit 1
+          fi
+          git push "$TARGET" FETCH_HEAD:refs/heads/github-mirror
