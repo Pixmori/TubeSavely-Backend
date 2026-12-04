@@ -57,23 +57,12 @@ jobs:
           cd "$RUNNER_TEMP/repository-mirror.git"
           git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/master
 
-          NEW_GITEE_TARGET="https://gitee.com/raccoonet/TubeSavely-Backend.git"
-          LEGACY_GITEE_TARGET="https://gitee.com/raccoonet/TubeSavely-Server.git"
-          if git ls-remote "$NEW_GITEE_TARGET" HEAD >/dev/null 2>&1; then
-            GITEE_TARGET="$NEW_GITEE_TARGET"
-            echo "Using renamed Gitee repository."
-          elif git ls-remote "$LEGACY_GITEE_TARGET" HEAD >/dev/null 2>&1; then
-            GITEE_TARGET="$LEGACY_GITEE_TARGET"
-            echo "Using legacy Gitee repository until it is renamed."
-          else
-            echo "::error::Neither the new nor legacy Gitee repository is accessible."
-            exit 1
-          fi
-          git push "$GITEE_TARGET" FETCH_HEAD:refs/heads/github-mirror
+          git push "https://gitee.com/raccoonet/TubeSavely-Backend.git" FETCH_HEAD:refs/heads/github-mirror
 
           if [[ -n "$GITLAB_TOKEN" ]]; then
             echo "Pushing to GitLab: https://gitlab.com/cosyment/TubeSavely-Backend.git"
-            git push "https://gitlab.com/cosyment/TubeSavely-Backend.git" FETCH_HEAD:refs/heads/master
+            # Keep the existing GitLab master history while mirroring GitHub.
+            git push "https://gitlab.com/cosyment/TubeSavely-Backend.git" FETCH_HEAD:refs/heads/github-mirror
           else
             echo "::warning::GITLAB_TOKEN is not configured; GitLab mirror was skipped."
           fi
