@@ -7,9 +7,9 @@ import functools
 import hashlib
 import json
 
-from .....dependencies import yt_dlp_ejs as _has_ejs
-from .....extractor.youtube.jsc._builtin import vendor
-from .....extractor.youtube.jsc.provider import (
+from yt_dlp.dependencies import yt_dlp_ejs as _has_ejs
+from yt_dlp.extractor.youtube.jsc._builtin import vendor
+from yt_dlp.extractor.youtube.jsc.provider import (
     JsChallengeProvider,
     JsChallengeProviderError,
     JsChallengeProviderRejectedRequest,
@@ -19,10 +19,10 @@ from .....extractor.youtube.jsc.provider import (
     NChallengeOutput,
     SigChallengeOutput,
 )
-from .....extractor.youtube.pot._provider import configuration_arg
-from .....extractor.youtube.pot.provider import provider_bug_report_message
-from .....utils import version_tuple
-from .....utils._jsruntime import JsRuntimeInfo
+from yt_dlp.extractor.youtube.pot._provider import configuration_arg
+from yt_dlp.extractor.youtube.pot.provider import provider_bug_report_message
+from yt_dlp.utils import version_tuple
+from yt_dlp.utils._jsruntime import JsRuntimeInfo
 
 if _has_ejs:
     import yt_dlp_ejs.yt.solver
@@ -31,7 +31,7 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-    from .....extractor.youtube.jsc.provider import JsChallengeRequest
+    from yt_dlp.extractor.youtube.jsc.provider import JsChallengeRequest
 
 _EJS_WIKI_URL = 'https://github.com/yt-dlp/yt-dlp/wiki/EJS'
 

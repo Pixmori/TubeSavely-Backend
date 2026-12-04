@@ -46,4 +46,4 @@ for _cls in [
     YoutubeTabIE,
     YoutubeIE,
 ]:
-    _cls.__module__ = __name__
+    _cls.__module__ = 'yt_dlp.extractor.youtube'

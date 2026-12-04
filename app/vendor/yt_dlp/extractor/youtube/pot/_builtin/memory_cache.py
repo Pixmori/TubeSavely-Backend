@@ -4,9 +4,9 @@ import datetime as dt
 import typing
 from threading import Lock
 
-from .....extractor.youtube.pot._provider import BuiltinIEContentProvider
-from .....extractor.youtube.pot._registry import _pot_memory_cache
-from .....extractor.youtube.pot.cache import (
+from yt_dlp.extractor.youtube.pot._provider import BuiltinIEContentProvider
+from yt_dlp.extractor.youtube.pot._registry import _pot_memory_cache
+from yt_dlp.extractor.youtube.pot.cache import (
     PoTokenCacheProvider,
     register_preference,
     register_provider,
@@ -51,14 +51,14 @@ class MemoryLRUPCP(PoTokenCacheProvider, BuiltinIEContentProvider):
             if key not in self.cache:
                 return None
             value, expires_at = self.cache.pop(key)
-            if expires_at < int(dt.datetime.now(dt.timezone.utc).timestamp()):
+            if expires_at < int(dt.datetime.now(dt.UTC).timestamp()):
                 return None
             self.cache[key] = (value, expires_at)
             return value
 
     def store(self, key: str, value: str, expires_at: int):
         with self.lock:
-            if expires_at < int(dt.datetime.now(dt.timezone.utc).timestamp()):
+            if expires_at < int(dt.datetime.now(dt.UTC).timestamp()):
                 return
             if key in self.cache:
                 self.cache.pop(key)

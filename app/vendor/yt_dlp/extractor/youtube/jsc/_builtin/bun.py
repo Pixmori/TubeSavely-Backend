@@ -6,7 +6,7 @@ import shlex
 import subprocess
 import urllib.parse
 
-from .....extractor.youtube.jsc._builtin.ejs import (
+from yt_dlp.extractor.youtube.jsc._builtin.ejs import (
     _EJS_WIKI_URL,
     EJSBaseJCP,
     Script,
@@ -14,18 +14,18 @@ from .....extractor.youtube.jsc._builtin.ejs import (
     ScriptType,
     ScriptVariant,
 )
-from .....extractor.youtube.jsc._builtin.vendor import load_script
-from .....extractor.youtube.jsc.provider import (
+from yt_dlp.extractor.youtube.jsc._builtin.vendor import load_script
+from yt_dlp.extractor.youtube.jsc.provider import (
     JsChallengeProvider,
     JsChallengeProviderError,
     JsChallengeRequest,
     register_preference,
     register_provider,
 )
-from .....extractor.youtube.pot._provider import BuiltinIEContentProvider
-from .....extractor.youtube.pot.provider import provider_bug_report_message
-from .....utils import Popen
-from .....utils.networking import HTTPHeaderDict, clean_proxies
+from yt_dlp.extractor.youtube.pot._provider import BuiltinIEContentProvider
+from yt_dlp.extractor.youtube.pot.provider import provider_bug_report_message
+from yt_dlp.utils import Popen
+from yt_dlp.utils.networking import HTTPHeaderDict, clean_proxies
 
 # KNOWN ISSUES:
 # - If node_modules is present and includes a requested lib, the version we request is ignored

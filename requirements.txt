@@ -1,9 +1,9 @@
 # API and validation
-fastapi==0.115.8
-uvicorn==0.34.0
+fastapi==0.165.1
+uvicorn==0.55.0
 python-multipart==0.0.20
 email-validator==2.2.0
-pydantic==2.11.10
+pydantic==2.14.4
 pydantic-settings==2.8.0
 python-dotenv==1.0.1
 
@@ -13,11 +13,11 @@ passlib==1.7.4
 bcrypt==4.2.1
 cryptography==44.0.1
 pyOpenSSL==25.0.0
-SQLAlchemy==2.0.38
+SQLAlchemy==2.1.9
 alembic==1.14.1
 PyMySQL==1.1.1
 psycopg[binary]==3.2.6
-redis==5.3.0
+redis==8.2.0
 fastapi-limiter==0.1.6
 
 # Payments and object storage
@@ -40,10 +40,10 @@ mutagen==1.47.0
 pycryptodomex==3.21.0
 Brotli==1.1.0
 websockets==15.0
-# Companion dependencies for vendored yt-dlp 2026.08.19
+# Companion dependencies for vendored yt-dlp 2026.11.23
 yt-dlp-ejs==0.8.0
 deno==2.9.5
 
 # Browser-compatible HTTP transport for Douyin/TikTok
-curl_cffi==0.16.3
+curl_cffi==0.17.0
 imageio-ffmpeg==0.6.0

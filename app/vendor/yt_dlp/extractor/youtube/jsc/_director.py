@@ -4,12 +4,12 @@ import collections
 import dataclasses
 import typing
 
-from ....extractor.youtube.jsc._builtin.ejs import _EJS_WIKI_URL
-from ....extractor.youtube.jsc._registry import (
+from yt_dlp.extractor.youtube.jsc._builtin.ejs import _EJS_WIKI_URL
+from yt_dlp.extractor.youtube.jsc._registry import (
     _jsc_preferences,
     _jsc_providers,
 )
-from ....extractor.youtube.jsc.provider import (
+from yt_dlp.extractor.youtube.jsc.provider import (
     JsChallengeProvider,
     JsChallengeProviderError,
     JsChallengeProviderRejectedRequest,
@@ -22,19 +22,19 @@ from ....extractor.youtube.jsc.provider import (
     SigChallengeInput,
     SigChallengeOutput,
 )
-from ....extractor.youtube.pot._director import YoutubeIEContentProviderLogger, provider_display_list
-from ....extractor.youtube.pot._provider import (
+from yt_dlp.extractor.youtube.pot._director import YoutubeIEContentProviderLogger, provider_display_list
+from yt_dlp.extractor.youtube.pot._provider import (
     IEContentProviderLogger,
 )
-from ....extractor.youtube.pot.provider import (
+from yt_dlp.extractor.youtube.pot.provider import (
     provider_bug_report_message,
 )
 
 if typing.TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from ....extractor.youtube.jsc._builtin.ejs import _SkippedComponent
-    from ....extractor.youtube.jsc.provider import Preference as JsChallengePreference
+    from yt_dlp.extractor.youtube.jsc._builtin.ejs import _SkippedComponent
+    from yt_dlp.extractor.youtube.jsc.provider import Preference as JsChallengePreference
 
 
 class JsChallengeRequestDirector:

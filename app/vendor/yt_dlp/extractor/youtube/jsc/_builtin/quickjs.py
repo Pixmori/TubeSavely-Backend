@@ -5,16 +5,16 @@ import shlex
 import subprocess
 import tempfile
 
-from .....extractor.youtube.jsc._builtin.ejs import EJSBaseJCP
-from .....extractor.youtube.jsc.provider import (
+from yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP
+from yt_dlp.extractor.youtube.jsc.provider import (
     JsChallengeProvider,
     JsChallengeProviderError,
     JsChallengeRequest,
     register_preference,
     register_provider,
 )
-from .....extractor.youtube.pot._provider import BuiltinIEContentProvider
-from .....utils import Popen
+from yt_dlp.extractor.youtube.pot._provider import BuiltinIEContentProvider
+from yt_dlp.utils import Popen
 
 
 @register_provider

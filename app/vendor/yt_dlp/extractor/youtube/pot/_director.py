@@ -12,26 +12,26 @@ import typing
 import urllib.parse
 from collections.abc import Iterable
 
-from ....extractor.youtube.pot._provider import (
+from yt_dlp.extractor.youtube.pot._provider import (
     BuiltinIEContentProvider,
     IEContentProvider,
     IEContentProviderLogger,
 )
-from ....extractor.youtube.pot._registry import (
+from yt_dlp.extractor.youtube.pot._registry import (
     _pot_cache_provider_preferences,
     _pot_cache_providers,
     _pot_pcs_providers,
     _pot_providers,
     _ptp_preferences,
 )
-from ....extractor.youtube.pot.cache import (
+from yt_dlp.extractor.youtube.pot.cache import (
     CacheProviderWritePolicy,
     PoTokenCacheProvider,
     PoTokenCacheProviderError,
     PoTokenCacheSpec,
     PoTokenCacheSpecProvider,
 )
-from ....extractor.youtube.pot.provider import (
+from yt_dlp.extractor.youtube.pot.provider import (
     PoTokenProvider,
     PoTokenProviderError,
     PoTokenProviderRejectedRequest,
@@ -39,11 +39,11 @@ from ....extractor.youtube.pot.provider import (
     PoTokenResponse,
     provider_bug_report_message,
 )
-from ....utils import bug_reports_message, format_field, join_nonempty
+from yt_dlp.utils import bug_reports_message, format_field, join_nonempty
 
 if typing.TYPE_CHECKING:
-    from ....extractor.youtube.pot.cache import CacheProviderPreference
-    from ....extractor.youtube.pot.provider import Preference
+    from yt_dlp.extractor.youtube.pot.cache import CacheProviderPreference
+    from yt_dlp.extractor.youtube.pot.provider import Preference
 
 
 class YoutubeIEContentProviderLogger(IEContentProviderLogger):
@@ -76,7 +76,7 @@ class YoutubeIEContentProviderLogger(IEContentProviderLogger):
         if self.log_level <= self.LogLevel.ERROR:
             self.__ie._downloader.report_error(
                 self._format_msg(message), is_error=False,
-                tb=''.join(traceback.format_exception(None, cause, cause.__traceback__)) if cause else None)
+                tb=''.join(traceback.format_exception(cause)) if cause else None)
 
 
 class PoTokenCache:
@@ -219,7 +219,7 @@ class PoTokenCache:
         cache_key = self._generate_key(self._generate_key_bindings(spec))
         self.logger.trace(f'Attempting to access PO Token cache using key: {cache_key}')
 
-        default_expires_at = int(dt.datetime.now(dt.timezone.utc).timestamp()) + spec.default_ttl
+        default_expires_at = int(dt.datetime.now(dt.UTC).timestamp()) + spec.default_ttl
         cache_response = dataclasses.replace(response, expires_at=response.expires_at or default_expires_at)
 
         write_policy = write_policy or spec.write_policy
@@ -463,7 +463,7 @@ def validate_response(response: PoTokenResponse | None):
     if not isinstance(response.expires_at, int):
         return response.expires_at is None
 
-    return response.expires_at <= 0 or response.expires_at > int(dt.datetime.now(dt.timezone.utc).timestamp())
+    return response.expires_at <= 0 or response.expires_at > int(dt.datetime.now(dt.UTC).timestamp())
 
 
 def validate_cache_spec(spec: PoTokenCacheSpec):
