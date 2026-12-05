@@ -8,7 +8,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: mirror-to-multiple-hosts
+  group: mirror-to-multiple-hosts-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
