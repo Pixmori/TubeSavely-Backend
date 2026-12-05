@@ -158,6 +158,32 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
                         await download.download(None, 1, URL, 'play')
         client.get.assert_awaited_once()
 
+    async def test_non_platform_download_sets_origin_referer(self):
+        upstream = fake_response()
+        captured_headers = {}
+
+        def fake_session(**kwargs):
+            captured_headers.update(kwargs.get('headers', {}))
+            return SimpleNamespace(get=AsyncMock(return_value=upstream), close=AsyncMock())
+
+        record = SimpleNamespace(original_url='https://video.weibo.com/show?fid=1034:4821929308389392', title='weibo')
+        with patch.object(download, 'owned_format', return_value=(record, {'url': 'https://media.example/a.mp4', 'ext': 'mp4'})), \
+             patch.object(download, 'public_media_url', new=AsyncMock()), \
+             patch.object(download.requests, 'AsyncSession', side_effect=fake_session):
+            response = await download.download(None, 1, record.original_url, 'mp4_hd')
+            _ = b''.join([chunk async for chunk in response.body_iterator])
+            await response.background()
+        self.assertEqual(captured_headers.get('Referer'), 'https://video.weibo.com/')
+
+    async def test_hls_format_routes_to_ffmpeg_stream(self):
+        record = SimpleNamespace(original_url='https://www.huya.com/video/play/970597584.html', title='huya')
+        selected = {'url': 'https://media.example/playlist.m3u8', 'ext': 'mp4'}
+        with patch.object(download, 'owned_format', return_value=(record, selected)), \
+             patch.object(download, '_download_hls_stream', new=AsyncMock(return_value='hls-response')) as hls:
+            result = await download.download(None, 1, record.original_url, '360P')
+        self.assertEqual(result, 'hls-response')
+        hls.assert_awaited_once()
+
 
 class DownloadRouteTests(unittest.TestCase):
     def test_post_download_is_registered_and_requires_authentication(self):
