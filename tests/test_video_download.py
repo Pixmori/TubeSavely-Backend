@@ -168,3 +168,22 @@ class DownloadRouteTests(unittest.TestCase):
             response = client.post('/videos/download', json={'url': URL, 'format_id': 'play'})
         self.assertEqual(response.status_code, 401)
         self.assertNotEqual(response.status_code, 405)
+
+    def test_parse_with_included_router_and_rate_limiter(self):
+        app = FastAPI()
+        app.include_router(router, prefix='/api/v1/videos')
+        app.dependency_overrides[deps.get_db] = lambda: None
+        app.dependency_overrides[deps.get_current_user] = lambda: SimpleNamespace(id=1, credits=0)
+        fake_redis = SimpleNamespace(evalsha=AsyncMock(return_value=0), script_load=AsyncMock(return_value='sha'))
+        parsed = VideoBase(url=URL, title='ok', duration='9', video_id='123', platform='tiktok', formats=[])
+        async def fake_identifier(request):
+            return '127.0.0.1'
+        with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
+             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'), \
+             patch.object(video_endpoint.FastAPILimiter, 'identifier', fake_identifier), \
+             patch.object(video_endpoint, 'extract', new=AsyncMock(return_value=parsed)):
+            with TestClient(app) as client:
+                response = client.get('/api/v1/videos/parse', params={'url': URL})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['data']['title'], 'ok')
+        fake_redis.evalsha.assert_awaited_once()

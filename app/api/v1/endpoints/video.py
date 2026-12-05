@@ -1,5 +1,6 @@
 from typing import List
 import logging
+import redis as pyredis
 from fastapi import APIRouter, Depends, Request, Response, HTTPException
 from sqlalchemy.orm import Session
 from fastapi_limiter.depends import RateLimiter
@@ -26,10 +27,35 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
+class _SafeRateLimiter(RateLimiter):
+    """RateLimiter compatible with FastAPI 0.165+ _IncludedRouter entries in app.routes."""
+
+    async def __call__(self, request: Request, response: Response):
+        if FastAPILimiter.redis is None:
+            raise HTTPException(status_code=503, detail="Rate limiting service is unavailable")
+        identifier = self.identifier or FastAPILimiter.identifier
+        callback = self.callback or FastAPILimiter.http_callback
+        rate_key = await identifier(request)
+        route = request.scope.get("route")
+        route_path = getattr(route, "path", request.scope.get("path", ""))
+        key = f"{FastAPILimiter.prefix}:{rate_key}:{request.method}:{route_path}"
+        try:
+            pexpire = await self._check(key)
+        except pyredis.exceptions.NoScriptError:
+            FastAPILimiter.lua_sha = await FastAPILimiter.redis.script_load(
+                FastAPILimiter.lua_script
+            )
+            pexpire = await self._check(key)
+        if pexpire != 0:
+            return await callback(request, response, pexpire)
+
+
+_download_limiter = _SafeRateLimiter(times=10, seconds=60)
+_parse_limiter = _SafeRateLimiter(times=1, seconds=5)
+
+
 async def download_rate_limiter(request: Request, response: Response):
-    if FastAPILimiter.redis is None:
-        raise HTTPException(status_code=503, detail="Rate limiting service is unavailable")
-    await RateLimiter(times=10, seconds=60)(request, response)
+    await _download_limiter(request, response)
 
 
 @router.post('/download')
@@ -44,10 +70,9 @@ async def download_video(
     await download_rate_limiter(request, response)
     return await video_download.download(db, current_user.id, payload.url, payload.format_id, payload.include_audio, request=request)
 
+
 async def rate_limiter(request: Request, response: Response):
-    if FastAPILimiter.redis is None:
-        raise HTTPException(status_code=503, detail="Rate limiting service is unavailable")
-    await RateLimiter(times=1, seconds=5)(request, response)
+    await _parse_limiter(request, response)
 
 
 @router.get("/parse", dependencies=[Depends(rate_limiter)], response_model=ApiResponse[VideoBase])
