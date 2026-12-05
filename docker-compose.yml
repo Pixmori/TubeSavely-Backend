@@ -10,3 +10,9 @@ services:
       - ./logs:/app/logs
       - ./cookies:/app/cookies
     restart: unless-stopped
+
+  parse-video:
+    image: wujunwei928/parse-video:latest
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped

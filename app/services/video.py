@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from typing import Dict, Any
 import traceback
 import logging
+import httpx
 from app.vendor import yt_dlp
 from app.core.config import settings
 from app.services.video_runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, initialize_youtube_guest
@@ -269,9 +270,17 @@ async def _yt_dlp_parse(url: str, cookie_override=None):
                 logger.error('yt-dlp extraction failed (%s)', type(e).__name__)
                 return await yt_dlp_extend_parse(url)
     except VideoParseError:
+        if platform_of(url) and settings.PARSE_VIDEO_BASE_URL:
+            fallback = await parse_video_service_extract(url)
+            if fallback:
+                return fallback
         raise
     except Exception as e:
         if platform_of(url):
+            if settings.PARSE_VIDEO_BASE_URL:
+                fallback = await parse_video_service_extract(url)
+                if fallback:
+                    return fallback
             raise short_video.failure(platform_of(url), 'upstream_changed') from None
         if is_youtube_url(url):
             if isinstance(e, FileNotFoundError):
@@ -290,7 +299,7 @@ async def yt_dlp_extend_parse(url: str):
         if platform_of(video_url):
             return await short_video.parse(video_url)
         video_info = await parse_video_share_url(share_url=video_url)
-        if hasattr(video_info, 'video_url'):
+        if hasattr(video_info, 'video_url') and video_info.video_url:
             formats = [{
                 'url': video_info.video_url,
                 'ext': 'mp4',
@@ -316,23 +325,80 @@ async def yt_dlp_extend_parse(url: str):
                 'thumbnail': video_info.cover_url or '',
                 'duration': '0',  # 添加默认时长,
                 'author': video_info.author.name,
-                'author_url': video_info.author.avatar ,
+                'author_url': video_info.author.avatar,
                 'video_id': str(hash(video_info.video_url)),
                 'description': video_info.title
             }
             logger.info('yt_dlp extend extract success')
             return data
-        else:
-            logger.error(f'yt_dlp extend parse exception no video_url field')
-            return None
+        logger.info('yt_dlp extend returned no video_url, trying parse-video fallback')
+        return await parse_video_service_extract(video_url)
     except VideoParseError:
         raise
     except KeyError as error:
         logger.error(f'yt_dlp extend parse KeyError exception {str(error)}')
-        return None
+        return await parse_video_service_extract(url)
     except Exception as e:
         logger.error(f'yt_dlp extend parse exception {str(e)}')
+        return await parse_video_service_extract(url)
+
+
+async def parse_video_service_extract(url: str):
+    """Fallback to self-hosted parse-video sidecar for domestic short-video platforms."""
+    base_url = (settings.PARSE_VIDEO_BASE_URL or '').strip().rstrip('/')
+    if not base_url:
         return None
+    video_url = extract_url(url)
+    auth = None
+    if settings.PARSE_VIDEO_USERNAME and settings.PARSE_VIDEO_PASSWORD:
+        auth = (settings.PARSE_VIDEO_USERNAME, settings.PARSE_VIDEO_PASSWORD)
+    try:
+        async with httpx.AsyncClient(timeout=20, auth=auth) as client:
+            resp = await client.get(f'{base_url}/video/share/url/parse', params={'url': video_url})
+            resp.raise_for_status()
+            payload = resp.json()
+    except Exception as e:
+        logger.warning('parse-video fallback request failed (%s)', type(e).__name__)
+        return None
+
+    if not isinstance(payload, dict) or payload.get('code') != 200:
+        return None
+    item = payload.get('data') or {}
+    media_url = item.get('video_url')
+    if not media_url:
+        return None
+
+    author_info = item.get('author') if isinstance(item.get('author'), dict) else {}
+    title = item.get('title') or ''
+    return {
+        'title': title,
+        'formats': [{
+            'url': media_url,
+            'ext': 'mp4',
+            'video_ext': 'mp4',
+            'height': 720,
+            'width': 1280,
+            'format_id': 'default',
+            'format_note': 'default',
+            'filesize': None,
+            'filesize_approx': None,
+            'fps': None,
+            'tbr': None,
+            'vcodec': 'h264',
+            'acodec': 'aac',
+            'dynamic_range': None,
+            'resolution': '720p',
+        }],
+        'url': video_url,
+        'thumbnail': item.get('cover_url') or '',
+        'music': item.get('music_url') or '',
+        'duration': '0',
+        'author': author_info.get('name', ''),
+        'author_url': author_info.get('avatar', ''),
+        'platform': item.get('platform') or '',
+        'video_id': str(hash(media_url)),
+        'description': title,
+    }
 
 
 def openapi_parse(url: str):

@@ -184,6 +184,44 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, 'hls-response')
         hls.assert_awaited_once()
 
+    async def test_parse_video_service_extract_maps_sidecar_response(self):
+        from app.services import video as video_service
+
+        fake_resp = SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                'code': 200,
+                'data': {
+                    'platform': 'kuaishou',
+                    'title': '快手测试视频',
+                    'video_url': 'https://cdn.example/ks.mp4',
+                    'cover_url': 'https://cdn.example/ks.jpg',
+                    'music_url': 'https://cdn.example/ks.mp3',
+                    'author': {'name': 'Author', 'avatar': 'https://cdn.example/avatar.jpg'},
+                },
+            },
+        )
+        fake_client = MagicMock()
+        fake_client.__aenter__ = AsyncMock(return_value=SimpleNamespace(get=AsyncMock(return_value=fake_resp)))
+        fake_client.__aexit__ = AsyncMock(return_value=False)
+        with patch.object(video_service.settings, 'PARSE_VIDEO_BASE_URL', 'http://127.0.0.1:8080/'), \
+             patch.object(video_service.httpx, 'AsyncClient', return_value=fake_client):
+            result = await video_service.parse_video_service_extract('https://www.kuaishou.com/f/X3WcgZrbGXVcWWa')
+        self.assertIsNotNone(result)
+        self.assertEqual(result['title'], '快手测试视频')
+        self.assertEqual(result['platform'], 'kuaishou')
+        self.assertEqual(result['formats'][0]['url'], 'https://cdn.example/ks.mp4')
+
+    async def test_extend_parse_falls_back_to_parse_video_service(self):
+        from app.services import video as video_service
+
+        fallback_data = {'title': 'fallback', 'formats': [{'url': 'https://cdn.example/fb.mp4', 'format_id': 'default'}]}
+        with patch.object(video_service, 'parse_video_share_url', new=AsyncMock(side_effect=KeyError('videoInfoRes'))), \
+             patch.object(video_service, 'parse_video_service_extract', new=AsyncMock(return_value=fallback_data)) as fb:
+            result = await video_service.yt_dlp_extend_parse('https://v.ixigua.com/6vhVeEN/')
+        self.assertEqual(result, fallback_data)
+        fb.assert_awaited_once()
+
 
 class DownloadRouteTests(unittest.TestCase):
     def test_post_download_is_registered_and_requires_authentication(self):
