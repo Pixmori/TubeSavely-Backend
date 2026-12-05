@@ -2,7 +2,7 @@ name: Mirror to Gitee and GitLab
 
 on:
   push:
-    branches: [master]
+    branches: [master, dev]
   workflow_dispatch:
 
 permissions: {}
@@ -53,16 +53,16 @@ jobs:
           chmod 700 "$GIT_ASKPASS"
           trap 'rm -f "$GIT_ASKPASS"' EXIT
 
+          BRANCH_NAME="${GITHUB_REF_NAME:-master}"
           git init --bare "$RUNNER_TEMP/repository-mirror.git"
           cd "$RUNNER_TEMP/repository-mirror.git"
-          git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/master
+          git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$BRANCH_NAME"
 
-          git push "https://gitee.com/raccoonet/TubeSavely-Backend.git" FETCH_HEAD:refs/heads/github-mirror
+          git push "https://gitee.com/raccoonet/TubeSavely-Backend.git" "FETCH_HEAD:refs/heads/$BRANCH_NAME"
 
           if [[ -n "$GITLAB_TOKEN" ]]; then
-            echo "Pushing to GitLab: https://gitlab.com/tubesavely/TubeSavely-Backend.git"
-            # Keep the existing GitLab master history while mirroring GitHub.
-            git push "https://gitlab.com/tubesavely/TubeSavely-Backend.git" FETCH_HEAD:refs/heads/github-mirror
+            echo "Pushing $BRANCH_NAME to GitLab: https://gitlab.com/tubesavely/TubeSavely-Backend.git"
+            git push "https://gitlab.com/tubesavely/TubeSavely-Backend.git" "FETCH_HEAD:refs/heads/$BRANCH_NAME"
           else
             echo "::warning::GITLAB_TOKEN is not configured; GitLab mirror was skipped."
           fi
