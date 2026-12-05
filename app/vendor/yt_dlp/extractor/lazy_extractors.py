@@ -30,7 +30,8 @@ class LazyLoadExtractor(metaclass=LazyLoadMetaClass):
     @classproperty
     def real_class(cls):
         if '_real_class' not in cls.__dict__:
-            cls._real_class = getattr(importlib.import_module(cls._module), cls.__name__)
+            module_name = f'app.vendor.{cls._module}' if cls._module.startswith('yt_dlp.') else cls._module
+            cls._real_class = getattr(importlib.import_module(module_name), cls.__name__)
         return cls._real_class
 
     def __new__(cls, *args, **kwargs):
@@ -194,7 +195,7 @@ class YoutubeIE(YoutubeBaseInfoExtractor):
 
     @classmethod
     def suitable(cls, url):
-        from yt_dlp.utils import parse_qs
+        from app.vendor.yt_dlp.utils import parse_qs
 
         qs = parse_qs(url)
         if qs.get('list', [None])[0]:
@@ -239,7 +240,7 @@ class YoutubePlaylistIE(YoutubeBaseInfoExtractor):
     def suitable(cls, url):
         if YoutubeTabIE.suitable(url):
             return False
-        from yt_dlp.utils import parse_qs
+        from app.vendor.yt_dlp.utils import parse_qs
         qs = parse_qs(url)
         if qs.get('v', [None])[0]:
             return False

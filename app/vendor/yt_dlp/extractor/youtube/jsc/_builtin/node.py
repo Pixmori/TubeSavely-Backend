@@ -4,16 +4,16 @@ import re
 import shlex
 import subprocess
 
-from yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP
-from yt_dlp.extractor.youtube.jsc.provider import (
+from app.vendor.yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP
+from app.vendor.yt_dlp.extractor.youtube.jsc.provider import (
     JsChallengeProvider,
     JsChallengeProviderError,
     JsChallengeRequest,
     register_preference,
     register_provider,
 )
-from yt_dlp.extractor.youtube.pot._provider import BuiltinIEContentProvider
-from yt_dlp.utils import Popen
+from app.vendor.yt_dlp.extractor.youtube.pot._provider import BuiltinIEContentProvider
+from app.vendor.yt_dlp.utils import Popen
 
 
 @register_provider

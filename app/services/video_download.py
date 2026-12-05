@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from starlette.background import BackgroundTask
 from starlette.responses import StreamingResponse
 
+from app.core.config import settings
 from app.models.video import Video
 from app.services.short_video import USER_AGENT, platform_proxy
 from app.services.video_urls import extract_url, platform_of
@@ -54,7 +55,7 @@ async def download(db, user_id, original_url, format_id, include_audio=True, req
         headers['Referer'] = f'https://www.{platform}.com/'
     session = requests.AsyncSession(
         impersonate='chrome131', headers=headers, trust_env=False,
-        proxy=(platform_proxy(platform) or None) if platform else None,
+        proxy=(platform_proxy(platform) if platform else settings.VIDEO_PROXY) or None,
         timeout=(10, 240), max_clients=1,
     )
     response = None

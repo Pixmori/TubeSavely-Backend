@@ -1,6 +1,6 @@
 import importlib.resources
 
-from yt_dlp.extractor.youtube.jsc._builtin.vendor._info import HASHES, VERSION
+from app.vendor.yt_dlp.extractor.youtube.jsc._builtin.vendor._info import HASHES, VERSION
 
 __all__ = ['HASHES', 'VERSION', 'load_script']
 

@@ -1,17 +1,17 @@
 from __future__ import annotations
 
-from yt_dlp.extractor.youtube.pot._provider import BuiltinIEContentProvider
-from yt_dlp.extractor.youtube.pot.cache import (
+from app.vendor.yt_dlp.extractor.youtube.pot._provider import BuiltinIEContentProvider
+from app.vendor.yt_dlp.extractor.youtube.pot.cache import (
     CacheProviderWritePolicy,
     PoTokenCacheSpec,
     PoTokenCacheSpecProvider,
     register_spec,
 )
-from yt_dlp.extractor.youtube.pot.provider import (
+from app.vendor.yt_dlp.extractor.youtube.pot.provider import (
     PoTokenRequest,
 )
-from yt_dlp.extractor.youtube.pot.utils import ContentBindingType, get_webpo_content_binding
-from yt_dlp.utils import traverse_obj
+from app.vendor.yt_dlp.extractor.youtube.pot.utils import ContentBindingType, get_webpo_content_binding
+from app.vendor.yt_dlp.utils import traverse_obj
 
 
 @register_spec

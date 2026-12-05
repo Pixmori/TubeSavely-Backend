@@ -7,14 +7,14 @@ import dataclasses
 import enum
 import typing
 
-from yt_dlp.extractor.youtube.jsc._registry import _jsc_preferences, _jsc_providers
-from yt_dlp.extractor.youtube.pot._provider import (
+from app.vendor.yt_dlp.extractor.youtube.jsc._registry import _jsc_preferences, _jsc_providers
+from app.vendor.yt_dlp.extractor.youtube.pot._provider import (
     IEContentProvider,
     IEContentProviderError,
     register_preference_generic,
     register_provider_generic,
 )
-from yt_dlp.utils import ExtractorError
+from app.vendor.yt_dlp.utils import ExtractorError
 
 __all__ = [
     'JsChallengeProvider',

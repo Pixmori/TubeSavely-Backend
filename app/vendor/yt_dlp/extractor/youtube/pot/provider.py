@@ -10,17 +10,17 @@ import functools
 import typing
 import urllib.parse
 
-from yt_dlp.cookies import YoutubeDLCookieJar
-from yt_dlp.extractor.youtube.pot._provider import (
+from app.vendor.yt_dlp.cookies import YoutubeDLCookieJar
+from app.vendor.yt_dlp.extractor.youtube.pot._provider import (
     IEContentProvider,
     IEContentProviderError,
     register_preference_generic,
     register_provider_generic,
 )
-from yt_dlp.extractor.youtube.pot._registry import _pot_providers, _ptp_preferences
-from yt_dlp.networking import Request, Response
-from yt_dlp.utils import traverse_obj
-from yt_dlp.utils.networking import HTTPHeaderDict
+from app.vendor.yt_dlp.extractor.youtube.pot._registry import _pot_providers, _ptp_preferences
+from app.vendor.yt_dlp.networking import Request, Response
+from app.vendor.yt_dlp.utils import traverse_obj
+from app.vendor.yt_dlp.utils.networking import HTTPHeaderDict
 
 __all__ = [
     'ExternalRequestFeature',

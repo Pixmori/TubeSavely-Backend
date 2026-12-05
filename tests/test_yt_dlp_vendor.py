@@ -19,7 +19,7 @@ class VendoredYtDlpTests(unittest.TestCase):
             'https://www.tiktok.com/@test/video/1234567890123456789': 'TikTok',
             'https://www.facebook.com/watch/?v=123456789': 'facebook',
         }
-        self.assertEqual(__version__, '2026.08.19')
+        self.assertEqual(__version__, '2026.11.23')
         extractors = gen_extractor_classes()
         with yt_dlp.YoutubeDL({'quiet': True, 'cachedir': False}) as ydl:
             for url, expected in urls.items():
