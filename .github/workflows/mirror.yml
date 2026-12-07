@@ -58,11 +58,11 @@ jobs:
           cd "$RUNNER_TEMP/repository-mirror.git"
           git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$BRANCH_NAME"
 
-          git push "https://gitee.com/raccoonet/TubeSavely-Backend.git" "FETCH_HEAD:refs/heads/$BRANCH_NAME"
+          git push --force "https://gitee.com/raccoonet/TubeSavely-Backend.git" "FETCH_HEAD:refs/heads/$BRANCH_NAME"
 
           if [[ -n "$GITLAB_TOKEN" ]]; then
             echo "Pushing $BRANCH_NAME to GitLab: https://gitlab.com/tubesavely/TubeSavely-Backend.git"
-            git push "https://gitlab.com/tubesavely/TubeSavely-Backend.git" "FETCH_HEAD:refs/heads/$BRANCH_NAME"
+            git push --force "https://gitlab.com/tubesavely/TubeSavely-Backend.git" "FETCH_HEAD:refs/heads/$BRANCH_NAME"
           else
             echo "::warning::GITLAB_TOKEN is not configured; GitLab mirror was skipped."
           fi
