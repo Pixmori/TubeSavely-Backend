@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 os.environ.update({
     'VERCEL': '1', 'PRODUCTION': 'true', 'DATABASE_URL': 'sqlite://',
     'SECRET_KEY': 'temporary-test-secret-that-is-long-enough-for-ci',
-    'BACKEND_CORS_ORIGINS': '["https://tube-savely-vue.vercel.app"]',
+    'BACKEND_CORS_ORIGINS': '["https://tubesavely.com", "https://www.tubesavely.com"]',
 })
 
 from fastapi.testclient import TestClient
@@ -37,7 +37,7 @@ class FullBackendTests(unittest.TestCase):
         # Each test owns its CORS fixture regardless of module import order.
         app.middleware_stack = None
         self.patches = [
-            patch.dict(cors.kwargs, {'allow_origins': ['https://tube-savely-vue.vercel.app', 'https://tubesavely.vercel.app']}),
+            patch.dict(cors.kwargs, {'allow_origins': ['https://tubesavely.com', 'https://www.tubesavely.com']}),
             patch('app.main.redis.from_url', return_value=self.redis),
             patch('app.main.FastAPILimiter.init', new=AsyncMock()),
             patch('app.main.FastAPILimiter.close', new=AsyncMock()),
@@ -122,14 +122,24 @@ class FullBackendTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/v1/users/profile').status_code, 401)
         self.assertEqual(self.client.get('/api/v1/payments/orders').status_code, 401)
 
-    def test_frontend_cors_preflight(self):
+    def test_official_frontend_domains_pass_cors_preflight(self):
+        for origin in ('https://tubesavely.com', 'https://www.tubesavely.com'):
+            with self.subTest(origin=origin):
+                response = self.client.options('/api/v1/auth/login', headers={
+                    'Origin': origin,
+                    'Access-Control-Request-Method': 'POST',
+                    'Access-Control-Request-Headers': 'content-type,authorization',
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers['access-control-allow-origin'], origin)
+                self.assertEqual(response.headers['access-control-allow-credentials'], 'true')
+
+    def test_retired_frontend_domain_is_not_allowed_by_cors(self):
         response = self.client.options('/api/v1/auth/login', headers={
             'Origin': 'https://tube-savely-vue.vercel.app',
             'Access-Control-Request-Method': 'POST',
-            'Access-Control-Request-Headers': 'content-type,authorization',
         })
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.headers['access-control-allow-origin'], 'https://tube-savely-vue.vercel.app')
+        self.assertNotIn('access-control-allow-origin', response.headers)
 
     def test_health_checks_database_and_redis(self):
         response = self.client.get('/api/v1/health')

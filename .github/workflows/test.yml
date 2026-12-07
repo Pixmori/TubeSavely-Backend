@@ -30,7 +30,7 @@ jobs:
       SECRET_KEY: ci-test-secret-not-used-for-production
       DATABASE_URL: sqlite://
       REDIS_URL: redis://127.0.0.1:6379/15
-      BACKEND_CORS_ORIGINS: '[ "https://tube-savely-vue.vercel.app", "http://localhost:5173" ]'
+      BACKEND_CORS_ORIGINS: '[ "https://tubesavely.com", "https://www.tubesavely.com", "http://localhost:5173" ]'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
