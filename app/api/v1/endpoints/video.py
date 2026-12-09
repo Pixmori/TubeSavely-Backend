@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 import logging
 import redis as pyredis
 from fastapi import APIRouter, Depends, Request, Response, HTTPException
@@ -64,11 +64,12 @@ async def download_video(
     request: Request,
     response: Response,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    current_user: Optional[User] = Depends(deps.get_optional_current_user),
 ):
-    """Download a format from this user's parse history. No additional credits."""
+    """Download a format from the user's parse history or recent server parse cache."""
     await download_rate_limiter(request, response)
-    return await video_download.download(db, current_user.id, payload.url, payload.format_id, payload.include_audio, request=request)
+    user_id = current_user.id if current_user else None
+    return await video_download.download(db, user_id, payload.url, payload.format_id, payload.include_audio, request=request)
 
 
 async def rate_limiter(request: Request, response: Response):
@@ -79,7 +80,7 @@ async def rate_limiter(request: Request, response: Response):
 async def parse(
         url: str,
         db: Session = Depends(deps.get_db),
-        current_user: User = Depends(deps.get_current_user)
+        current_user: Optional[User] = Depends(deps.get_optional_current_user)
 ):
     """Parse video URL to get video information"""
     try:
@@ -99,6 +100,8 @@ async def parse(
                 data=None
             )
 
+        if not isinstance(data, str):
+            await video_download.cache_parse_result(url, data)
         return ApiResponse(data=data)
     except VideoParseError as e:
         logger.warning('Video extraction refused: %s', e.reason)

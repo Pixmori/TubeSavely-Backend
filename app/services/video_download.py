@@ -1,18 +1,23 @@
 """Stream an already purchased parse result without charging a second time."""
 
 import asyncio
+import hashlib
 import ipaddress
+import json
+import logging
 import os
 from pathlib import Path
 import re
 import shutil
 import socket
 import tempfile
+from types import SimpleNamespace
 from urllib.parse import quote, urljoin, urlsplit
 
 from curl_cffi import requests
 import imageio_ffmpeg
 from fastapi import HTTPException
+from fastapi_limiter import FastAPILimiter
 from starlette.background import BackgroundTask
 from starlette.responses import StreamingResponse
 
@@ -34,6 +39,81 @@ async def public_media_url(url):
             raise ValueError
     except (ValueError, OSError):
         raise HTTPException(400, 'The media address is not publicly accessible.') from None
+
+
+logger = logging.getLogger(__name__)
+PARSE_CACHE_TTL_SECONDS = 1800
+
+
+def _parse_cache_key(original_url: str) -> str:
+    normalized = extract_url(original_url) or original_url
+    digest = hashlib.sha256(normalized.encode('utf-8')).hexdigest()
+    return f'video:parse_cache:{digest}'
+
+
+def _serialize_format(fmt) -> dict:
+    data = fmt.model_dump() if hasattr(fmt, 'model_dump') else dict(fmt)
+    download_headers = getattr(fmt, 'download_headers', None)
+    if download_headers and 'download_headers' not in data:
+        data['download_headers'] = dict(download_headers)
+    return data
+
+
+async def cache_parse_result(original_url: str, video_base) -> None:
+    """Cache server-parsed formats in Redis so guest downloads stay scoped to parsed URLs."""
+    redis = FastAPILimiter.redis
+    if redis is None or video_base is None:
+        return
+    requested_url = extract_url(original_url)
+    resolved_url = extract_url(getattr(video_base, 'original_url', None) or getattr(video_base, 'url', None) or original_url)
+    formats = [_serialize_format(fmt) for fmt in (getattr(video_base, 'formats', None) or [])]
+    payload = json.dumps({
+        'original_url': resolved_url or requested_url,
+        'title': getattr(video_base, 'title', None),
+        'duration': getattr(video_base, 'duration', None),
+        'video_id': getattr(video_base, 'video_id', None),
+        'formats': formats,
+    })
+    keys = {_parse_cache_key(requested_url)}
+    if resolved_url:
+        keys.add(_parse_cache_key(resolved_url))
+    try:
+        for key in keys:
+            await redis.set(key, payload, ex=PARSE_CACHE_TTL_SECONDS)
+    except Exception as exc:
+        logger.warning('Failed to cache parse result: %s', exc)
+
+
+async def cached_format(original_url: str, format_id: str):
+    """Look up a previously parsed format from Redis for unauthenticated downloads."""
+    redis = FastAPILimiter.redis
+    if redis is None:
+        raise HTTPException(404, 'Please parse this video before downloading it.')
+    try:
+        raw = await redis.get(_parse_cache_key(original_url))
+    except Exception as exc:
+        logger.warning('Failed to read parse cache: %s', exc)
+        raise HTTPException(503, 'Download cache is temporarily unavailable. Please try again.') from None
+    if not raw:
+        raise HTTPException(404, 'Please parse this video before downloading it.')
+    if isinstance(raw, bytes):
+        raw = raw.decode('utf-8')
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        raise HTTPException(404, 'Please parse this video before downloading it.') from None
+    formats = data.get('formats') or []
+    selected = next((entry for entry in formats if entry.get('format_id') == format_id), None)
+    if not selected or not selected.get('url'):
+        raise HTTPException(404, 'This format is unavailable. Please parse the video again.')
+    record = SimpleNamespace(
+        original_url=data.get('original_url') or extract_url(original_url),
+        title=data.get('title'),
+        duration=data.get('duration'),
+        video_id=data.get('video_id'),
+        formats=formats,
+    )
+    return record, selected
 
 
 def owned_format(db, user_id, original_url, format_id):
@@ -149,7 +229,15 @@ async def _download_hls_stream(record, selected, headers, proxy):
 
 
 async def download(db, user_id, original_url, format_id, include_audio=True, request=None):
-    record, selected = owned_format(db, user_id, original_url, format_id)
+    if user_id is not None:
+        try:
+            record, selected = owned_format(db, user_id, original_url, format_id)
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            record, selected = await cached_format(original_url, format_id)
+    else:
+        record, selected = await cached_format(original_url, format_id)
     if is_youtube_url(record.original_url):
         return await youtube_download.download(record, selected, include_audio, user_id=user_id, request=request)
     platform = platform_of(record.original_url)

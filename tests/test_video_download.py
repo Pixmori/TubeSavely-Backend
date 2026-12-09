@@ -224,21 +224,46 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
 
 
 class DownloadRouteTests(unittest.TestCase):
-    def test_post_download_is_registered_and_requires_authentication(self):
+    def test_post_download_allows_guest_and_requires_prior_parse(self):
+        app = FastAPI()
+        app.include_router(router, prefix='/videos')
+        app.dependency_overrides[deps.get_db] = lambda: None
+        fake_redis = SimpleNamespace(
+            evalsha=AsyncMock(return_value=0),
+            script_load=AsyncMock(return_value='sha'),
+            get=AsyncMock(return_value=None),
+        )
+        async def fake_identifier(request):
+            return '127.0.0.1'
+        with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
+             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'), \
+             patch.object(video_endpoint.FastAPILimiter, 'identifier', fake_identifier):
+            with TestClient(app) as client:
+                response = client.post('/videos/download', json={'url': URL, 'format_id': 'play'})
+        self.assertEqual(response.status_code, 404)
+        self.assertNotEqual(response.status_code, 405)
+
+    def test_post_download_rejects_invalid_bearer_token(self):
         app = FastAPI()
         app.include_router(router, prefix='/videos')
         app.dependency_overrides[deps.get_db] = lambda: None
         with TestClient(app) as client:
-            response = client.post('/videos/download', json={'url': URL, 'format_id': 'play'})
+            response = client.post(
+                '/videos/download',
+                json={'url': URL, 'format_id': 'play'},
+                headers={'Authorization': 'Bearer invalid-token'},
+            )
         self.assertEqual(response.status_code, 401)
-        self.assertNotEqual(response.status_code, 405)
 
     def test_parse_with_included_router_and_rate_limiter(self):
         app = FastAPI()
         app.include_router(router, prefix='/api/v1/videos')
         app.dependency_overrides[deps.get_db] = lambda: None
-        app.dependency_overrides[deps.get_current_user] = lambda: SimpleNamespace(id=1, credits=0)
-        fake_redis = SimpleNamespace(evalsha=AsyncMock(return_value=0), script_load=AsyncMock(return_value='sha'))
+        fake_redis = SimpleNamespace(
+            evalsha=AsyncMock(return_value=0),
+            script_load=AsyncMock(return_value='sha'),
+            set=AsyncMock(),
+        )
         parsed = VideoBase(url=URL, title='ok', duration='9', video_id='123', platform='tiktok', formats=[])
         async def fake_identifier(request):
             return '127.0.0.1'
@@ -251,3 +276,58 @@ class DownloadRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['data']['title'], 'ok')
         fake_redis.evalsha.assert_awaited_once()
+        fake_redis.set.assert_awaited_once()
+
+    def test_guest_parse_caches_formats_for_guest_download(self):
+        app = FastAPI()
+        app.include_router(router, prefix='/api/v1/videos')
+        app.dependency_overrides[deps.get_db] = lambda: None
+        cache_store = {}
+
+        async def fake_set(key, value, ex=None):
+            cache_store[key] = value
+
+        async def fake_get(key):
+            return cache_store.get(key)
+
+        fake_redis = SimpleNamespace(
+            evalsha=AsyncMock(return_value=0),
+            script_load=AsyncMock(return_value='sha'),
+            set=AsyncMock(side_effect=fake_set),
+            get=AsyncMock(side_effect=fake_get),
+        )
+        parsed = VideoBase(
+            url=URL,
+            title='guest-video',
+            duration='9',
+            video_id='123',
+            platform='tiktok',
+            formats=[{'format_id': 'play', 'ext': 'mp4', 'url': 'https://media.example/guest.mp4'}],
+        )
+
+        async def fake_identifier(request):
+            return '127.0.0.1'
+
+        async def fake_chunks():
+            yield b'mp4data'
+
+        fake_response = SimpleNamespace(
+            status_code=200,
+            headers={'content-type': 'video/mp4', 'content-length': '7'},
+            aiter_content=lambda: fake_chunks(),
+            aclose=AsyncMock(),
+        )
+        fake_session = SimpleNamespace(get=AsyncMock(return_value=fake_response), close=AsyncMock())
+
+        with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
+             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'), \
+             patch.object(video_endpoint.FastAPILimiter, 'identifier', fake_identifier), \
+             patch.object(video_endpoint, 'extract', new=AsyncMock(return_value=parsed)), \
+             patch.object(download, 'public_media_url', new=AsyncMock()), \
+             patch.object(download.requests, 'AsyncSession', return_value=fake_session):
+            with TestClient(app) as client:
+                parse_resp = client.get('/api/v1/videos/parse', params={'url': URL})
+                self.assertEqual(parse_resp.status_code, 200)
+                dl_resp = client.post('/api/v1/videos/download', json={'url': URL, 'format_id': 'play'})
+        self.assertEqual(dl_resp.status_code, 200)
+        self.assertEqual(dl_resp.content, b'mp4data')

@@ -24,7 +24,7 @@ from app.services.video_runtime import (
 logger = logging.getLogger(__name__)
 
 _global_download_semaphore = asyncio.Semaphore(max(1, settings.YOUTUBE_DOWNLOAD_MAX_CONCURRENCY))
-_user_download_semaphores: dict[int, asyncio.Semaphore] = {}
+_user_download_semaphores: dict[int | str, asyncio.Semaphore] = {}
 _global_waiting_downloads = 0
 
 
@@ -32,14 +32,14 @@ class ClientDisconnected(Exception):
     pass
 
 
-def _user_semaphore(user_id: int) -> asyncio.Semaphore:
+def _user_semaphore(user_id: int | str) -> asyncio.Semaphore:
     return _user_download_semaphores.setdefault(
         user_id,
         asyncio.Semaphore(max(1, settings.YOUTUBE_DOWNLOAD_MAX_PER_USER)),
     )
 
 
-async def _acquire_download_slots(user_id: int, request=None):
+async def _acquire_download_slots(user_id: int | str, request=None):
     global _global_waiting_downloads
     user_sem = _user_semaphore(user_id)
 
@@ -174,9 +174,20 @@ def fetch(original_url, selected, directory, include_audio=True, cached_info=Non
     return path
 
 
-async def download(record, selected, include_audio=True, user_id=0, request=None):
+def _guest_slot_key(request) -> str:
+    forwarded = request.headers.get('x-forwarded-for') if getattr(request, 'headers', None) else None
+    if forwarded:
+        client_ip = forwarded.split(',')[0].strip()
+        if client_ip:
+            return f'guest:{client_ip}'
+    client_host = getattr(getattr(request, 'client', None), 'host', None)
+    return f"guest:{client_host or 'unknown'}"
+
+
+async def download(record, selected, include_audio=True, user_id: int | None = 0, request=None):
     _validate_download_limits(record, selected)
-    user_sem = await _acquire_download_slots(user_id, request=request)
+    slot_key = user_id if user_id is not None else _guest_slot_key(request)
+    user_sem = await _acquire_download_slots(slot_key, request=request)
     temporary = tempfile.TemporaryDirectory(prefix='tubesavely-youtube-')
     released = False
 
