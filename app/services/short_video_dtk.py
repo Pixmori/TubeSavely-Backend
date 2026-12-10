@@ -270,7 +270,10 @@ async def _parse_single_node(
                 return None
 
             if response.status_code == 200 and payload.get('success') is True:
-                return map_content(payload.get('data'), resolved_platform, url)
+                mapped = map_content(payload.get('data'), resolved_platform, url)
+                if mapped and resolved_platform == 'tiktok':
+                    await short_video.resolve_tiktok_play_urls(mapped['formats'], proxy=short_video.platform_proxy('tiktok'))
+                return mapped
 
             if response.status_code != 202 or payload.get('success') is not True:
                 _handle_dtk_error(payload.get('error'), resolved_platform, response.status_code)
@@ -310,7 +313,10 @@ async def _parse_single_node(
                 view = poll_payload.get('data') if isinstance(poll_payload.get('data'), dict) else {}
                 state = str(view.get('state') or '').strip().lower()
                 if state == 'done':
-                    return map_content(view.get('data'), resolved_platform, url)
+                    mapped = map_content(view.get('data'), resolved_platform, url)
+                    if mapped and resolved_platform == 'tiktok':
+                        await short_video.resolve_tiktok_play_urls(mapped['formats'], proxy=short_video.platform_proxy('tiktok'))
+                    return mapped
                 if state == 'failed':
                     _handle_dtk_error(view.get('error'), resolved_platform, poll_resp.status_code)
                     return None

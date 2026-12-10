@@ -542,3 +542,35 @@ class DtkFallbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(inner.post.call_args_list[1].args[0], 'http://85.239.232.65:8000/api/v1/parse')
         self.assertEqual(client_factory.call_args_list[0].kwargs['headers']['X-API-Key'], 'key_node_1')
         self.assertEqual(client_factory.call_args_list[1].kwargs['headers']['X-API-Key'], 'key_node_2')
+
+    async def test_resolve_tiktok_play_urls_replaces_with_unbound_cdn_and_skips_webapp_prime(self):
+        formats = [
+            {'format_id': 'a', 'url': 'https://www.tiktok.com/aweme/v1/play/?file_id=1'},
+            {'format_id': 'b', 'url': 'https://www.tiktok.com/aweme/v1/play/?file_id=2'},
+        ]
+
+        async def fake_get(url, **_kwargs):
+            if 'file_id=1' in url:
+                return SimpleNamespace(
+                    status_code=302,
+                    headers={'location': 'https://v16m-default.tiktokcdn-us.com/video/1.mp4'},
+                    aclose=AsyncMock(),
+                )
+            if url == 'https://v16m-default.tiktokcdn-us.com/video/1.mp4':
+                return SimpleNamespace(status_code=206, headers={}, aclose=AsyncMock())
+            return SimpleNamespace(
+                status_code=302,
+                headers={'location': 'http://v16-webapp-prime.tiktok.com/video/2.mp4'},
+                aclose=AsyncMock(),
+            )
+
+        session = SimpleNamespace(get=AsyncMock(side_effect=fake_get))
+        context = MagicMock()
+        context.__aenter__ = AsyncMock(return_value=session)
+        context.__aexit__ = AsyncMock(return_value=None)
+
+        with patch.object(sv.requests, 'AsyncSession', return_value=context):
+            await sv.resolve_tiktok_play_urls(formats)
+
+        self.assertEqual(formats[0]['url'], 'https://v16m-default.tiktokcdn-us.com/video/1.mp4')
+        self.assertEqual(formats[1]['url'], 'https://www.tiktok.com/aweme/v1/play/?file_id=2')

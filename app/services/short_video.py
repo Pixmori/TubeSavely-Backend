@@ -319,6 +319,60 @@ async def get_page(session, url, platform):
     raise VideoParseError('video_redirect_limit', '分享链接跳转次数过多，请使用作品完整链接。', 400)
 
 
+async def resolve_tiktok_play_urls(formats: list[dict], proxy: str | None = None) -> None:
+    """Resolve www.tiktok.com/aweme/v1/play/ redirects on the server to unbound CDN URLs.
+
+    Some browser exits get redirected by TikTok's play endpoint to session-bound
+    *-webapp-prime.tiktok.com URLs (403 Access Denied). Following the redirect on
+    our server yields an unbound tiktokcdn URL when available.
+    """
+    targets = [
+        fmt for fmt in formats
+        if (urlsplit(fmt.get('url') or '').hostname or '').lower() == 'www.tiktok.com'
+        and urlsplit(fmt.get('url') or '').path.startswith('/aweme/v1/play')
+    ]
+    if not targets:
+        return
+
+    async def resolve_one(session, fmt):
+        current = fmt['url']
+        for _ in range(4):
+            response = await session.get(
+                current,
+                headers={'Range': 'bytes=0-0'},
+                stream=True,
+                allow_redirects=False,
+            )
+            status = response.status_code
+            location = response.headers.get('location')
+            await response.aclose()
+            if status in (301, 302, 303, 307, 308) and location:
+                nxt = urljoin(current, location)
+                parts = urlsplit(nxt)
+                host = (parts.hostname or '').lower()
+                if parts.scheme not in ('http', 'https') or not host or 'webapp-prime' in host:
+                    return
+                current = nxt
+                continue
+            if status in (200, 206) and (urlsplit(current).hostname or '').lower() != 'www.tiktok.com':
+                fmt['url'] = current
+            return
+
+    try:
+        async with asyncio.timeout(6):
+            async with requests.AsyncSession(
+                impersonate='chrome131',
+                headers={'User-Agent': USER_AGENT, 'Referer': 'https://www.tiktok.com/'},
+                proxy=proxy or None,
+                trust_env=False,
+                timeout=4,
+                max_clients=min(len(targets), 6),
+            ) as session:
+                await asyncio.gather(*(resolve_one(session, fmt) for fmt in targets), return_exceptions=True)
+    except (requests.RequestsError, TimeoutError, OSError):
+        pass
+
+
 async def parse(url):
     platform = platform_of(url)
     if not platform:
@@ -344,7 +398,10 @@ async def parse(url):
                     if video_id:
                         item = embedded_item(response.text, platform, video_id)
                         if item:
-                            return parse_item(item, platform, video_id, url)
+                            result = parse_item(item, platform, video_id, url)
+                            if platform == 'tiktok':
+                                await resolve_tiktok_play_urls(result['formats'], proxy=platform_proxy(platform))
+                            return result
                 except VideoParseError as error:
                     if error.code in (400, 404, 422):
                         raise
@@ -365,7 +422,10 @@ async def parse(url):
                 except ValueError:
                     raise failure(platform, 'risk_control') from None
                 item = item_from_payload(payload, platform, video_id)
-                return parse_item(item, platform, video_id, url)
+                result = parse_item(item, platform, video_id, url)
+                if platform == 'tiktok':
+                    await resolve_tiktok_play_urls(result['formats'], proxy=platform_proxy(platform))
+                return result
     except (requests.RequestsError, TimeoutError):
         # RequestsError often embeds proxy credentials or signed URLs.
         raise failure(platform, 'network_error') from None
