@@ -184,6 +184,96 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, 'hls-response')
         hls.assert_awaited_once()
 
+    async def test_ssrf_safe_proxy_blocks_private_targets(self):
+        import asyncio
+        server, proxy_url = await download._start_ssrf_safe_proxy()
+        try:
+            host_port = proxy_url.removeprefix('http://')
+            proxy_host, proxy_port = host_port.split(':')
+            for req in (
+                b'CONNECT 127.0.0.1:80 HTTP/1.1\r\nHost: 127.0.0.1:80\r\n\r\n',
+                b'CONNECT 169.254.169.254:80 HTTP/1.1\r\nHost: 169.254.169.254:80\r\n\r\n',
+                b'GET http://127.0.0.1/secret HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n',
+            ):
+                reader, writer = await asyncio.open_connection(proxy_host, int(proxy_port))
+                writer.write(req)
+                await writer.drain()
+                resp = await asyncio.wait_for(reader.read(1024), timeout=3)
+                writer.close()
+                self.assertTrue(resp.startswith(b'HTTP/1.1 403 Forbidden'), resp)
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    async def test_hls_download_uses_ssrf_safe_proxy_and_protocol_whitelist(self):
+        import asyncio
+        from pathlib import Path
+
+        captured_cmd = []
+
+        async def fake_exec(*cmd, **_kwargs):
+            captured_cmd.extend(cmd)
+            out_path = Path(cmd[-1])
+            out_path.write_bytes(b'\x00\x00\x00\x18ftypmp42hls')
+            return SimpleNamespace(returncode=0, communicate=AsyncMock(return_value=(b'', b'')), kill=MagicMock())
+
+        record = SimpleNamespace(original_url='https://media.example/watch', title='hls')
+        selected = {'url': 'https://media.example/playlist.m3u8', 'ext': 'mp4'}
+        with patch.object(download, 'public_media_url', new=AsyncMock()), \
+             patch.object(asyncio, 'create_subprocess_exec', side_effect=fake_exec):
+            resp = await download._download_hls_stream(record, selected, {'Referer': 'https://media.example/'}, None)
+            body = b''.join([chunk async for chunk in resp.body_iterator])
+            await resp.background()
+        self.assertIn(b'ftyp', body)
+        self.assertIn('-protocol_whitelist', captured_cmd)
+        wl_idx = captured_cmd.index('-protocol_whitelist')
+        self.assertEqual(captured_cmd[wl_idx + 1], 'http,https,tcp,tls,crypto')
+        self.assertIn('-http_proxy', captured_cmd)
+        proxy_idx = captured_cmd.index('-http_proxy')
+        self.assertTrue(captured_cmd[proxy_idx + 1].startswith('http://127.0.0.1:'))
+
+    async def test_download_preserves_download_headers_and_cache_preserves_direct_download(self):
+        import json
+        cache_store = {}
+
+        async def fake_set(key, value, ex=None):
+            cache_store[key] = value
+
+        async def fake_get(key):
+            return cache_store.get(key)
+
+        fake_redis = SimpleNamespace(set=AsyncMock(side_effect=fake_set), get=AsyncMock(side_effect=fake_get))
+        parsed = VideoBase(
+            url='https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            title='yt',
+            duration='10',
+            video_id='dQw4w9WgXcQ',
+            platform='youtube',
+            formats=[{
+                'format_id': '18',
+                'ext': 'mp4',
+                'url': 'https://rr1---sn.googlevideo.com/videoplayback',
+                'download_headers': {'referer': 'https://www.youtube.com/', 'user-agent': 'CustomUA'},
+                'direct_download': True,
+            }],
+        )
+        with patch.object(download.FastAPILimiter, 'redis', fake_redis):
+            await download.cache_parse_result(parsed.url, parsed)
+            _, selected = await download.cached_format(parsed.url, '18')
+        self.assertTrue(selected['direct_download'])
+        self.assertEqual(selected['download_headers']['referer'], 'https://www.youtube.com/')
+        headers = download._download_headers(SimpleNamespace(original_url='https://other.example/v'), selected, None)
+        self.assertEqual(headers['Referer'], 'https://www.youtube.com/')
+        self.assertEqual(headers['User-Agent'], 'CustomUA')
+
+    async def test_invalid_guest_download_url_returns_400_not_503(self):
+        fake_redis = SimpleNamespace(get=AsyncMock(side_effect=RuntimeError('redis down')))
+        with patch.object(download.FastAPILimiter, 'redis', fake_redis):
+            with self.assertRaises(HTTPException) as error:
+                await download.cached_format('not-a-valid-url', 'play')
+        self.assertEqual(error.exception.status_code, 400)
+        fake_redis.get.assert_not_awaited()
+
     async def test_parse_video_service_extract_maps_sidecar_response(self):
         from app.services import video as video_service
 

@@ -25,8 +25,24 @@ from app.core.config import settings
 from app.models.video import Video
 from app.services.short_video import USER_AGENT, platform_proxy
 from app.services.video_urls import extract_url, platform_of
-from app.services.video_runtime import is_youtube_url
+from app.services.video_runtime import VideoParseError, is_youtube_url
 from app.services import youtube_download
+
+
+def _normalized_url(original_url: str) -> str:
+    try:
+        return extract_url(original_url) or original_url
+    except VideoParseError as exc:
+        raise HTTPException(exc.code, str(exc)) from None
+
+
+async def _resolve_public_addresses(host: str, port: int) -> list[tuple]:
+    if not host or port not in (80, 443):
+        raise ValueError('unsupported host or port')
+    addresses = await asyncio.to_thread(socket.getaddrinfo, host, port, type=socket.SOCK_STREAM)
+    if not addresses or any(not ipaddress.ip_address(entry[4][0]).is_global for entry in addresses):
+        raise ValueError('non-public address')
+    return addresses
 
 
 async def public_media_url(url):
@@ -34,9 +50,8 @@ async def public_media_url(url):
         parts = urlsplit(url)
         if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password or parts.port not in (None, 80, 443):
             raise ValueError
-        addresses = await asyncio.to_thread(socket.getaddrinfo, parts.hostname, parts.port or (443 if parts.scheme == 'https' else 80), type=socket.SOCK_STREAM)
-        if not addresses or any(not ipaddress.ip_address(entry[4][0]).is_global for entry in addresses):
-            raise ValueError
+        port = parts.port or (443 if parts.scheme == 'https' else 80)
+        await _resolve_public_addresses(parts.hostname, port)
     except (ValueError, OSError):
         raise HTTPException(400, 'The media address is not publicly accessible.') from None
 
@@ -46,7 +61,7 @@ PARSE_CACHE_TTL_SECONDS = 1800
 
 
 def _parse_cache_key(original_url: str) -> str:
-    normalized = extract_url(original_url) or original_url
+    normalized = _normalized_url(original_url)
     digest = hashlib.sha256(normalized.encode('utf-8')).hexdigest()
     return f'video:parse_cache:{digest}'
 
@@ -56,6 +71,9 @@ def _serialize_format(fmt) -> dict:
     download_headers = getattr(fmt, 'download_headers', None)
     if download_headers and 'download_headers' not in data:
         data['download_headers'] = dict(download_headers)
+    direct_download = getattr(fmt, 'direct_download', None)
+    if direct_download is not None and 'direct_download' not in data:
+        data['direct_download'] = direct_download
     return data
 
 
@@ -86,11 +104,12 @@ async def cache_parse_result(original_url: str, video_base) -> None:
 
 async def cached_format(original_url: str, format_id: str):
     """Look up a previously parsed format from Redis for unauthenticated downloads."""
+    cache_key = _parse_cache_key(original_url)
     redis = FastAPILimiter.redis
     if redis is None:
         raise HTTPException(404, 'Please parse this video before downloading it.')
     try:
-        raw = await redis.get(_parse_cache_key(original_url))
+        raw = await redis.get(cache_key)
     except Exception as exc:
         logger.warning('Failed to read parse cache: %s', exc)
         raise HTTPException(503, 'Download cache is temporarily unavailable. Please try again.') from None
@@ -117,8 +136,9 @@ async def cached_format(original_url: str, format_id: str):
 
 
 def owned_format(db, user_id, original_url, format_id):
+    normalized_url = _normalized_url(original_url)
     record = db.query(Video).filter(
-        Video.users.any(id=user_id), Video.original_url == extract_url(original_url),
+        Video.users.any(id=user_id), Video.original_url == normalized_url,
     ).order_by(Video.created_at.desc(), Video.id.desc()).first()
     if record is None:
         raise HTTPException(404, 'Please parse this video before downloading it.')
@@ -134,12 +154,13 @@ def _is_hls_or_dash(url: str) -> bool:
 
 def _download_headers(record, selected, platform):
     headers = {'User-Agent': USER_AGENT, 'Accept-Encoding': 'identity'}
-    raw_headers = selected.get('http_headers')
+    raw_headers = selected.get('download_headers') or selected.get('http_headers')
     if isinstance(raw_headers, dict):
-        for key in ('User-Agent', 'Referer', 'Origin'):
-            value = raw_headers.get(key)
-            if isinstance(value, str) and value and '\r' not in value and '\n' not in value:
-                headers[key] = value
+        canonical = {'user-agent': 'User-Agent', 'referer': 'Referer', 'origin': 'Origin'}
+        for raw_key, value in raw_headers.items():
+            target_key = canonical.get(str(raw_key).lower())
+            if target_key and isinstance(value, str) and value and '\r' not in value and '\n' not in value:
+                headers[target_key] = value
     if 'Referer' not in headers:
         if platform:
             headers['Referer'] = f'https://www.{platform}.com/'
@@ -165,6 +186,154 @@ def _attachment_headers(title: str | None, extension: str, size: int | None = No
     return headers
 
 
+def _parse_connect_authority(target: str) -> tuple[str, int]:
+    if target.startswith('['):
+        end = target.find(']')
+        if end == -1 or end + 1 >= len(target) or target[end + 1] != ':':
+            raise ValueError('invalid IPv6 authority')
+        host = target[1:end]
+        port_text = target[end + 2:]
+    else:
+        host, sep, port_text = target.rpartition(':')
+        if not sep or not host:
+            raise ValueError('missing port')
+    if not port_text.isdigit():
+        raise ValueError('invalid port')
+    port = int(port_text)
+    if port not in (80, 443):
+        raise ValueError('disallowed port')
+    return host, port
+
+
+async def _relay_streams(
+    reader_a: asyncio.StreamReader,
+    writer_a: asyncio.StreamWriter,
+    reader_b: asyncio.StreamReader,
+    writer_b: asyncio.StreamWriter,
+) -> None:
+    async def pipe(src: asyncio.StreamReader, dst: asyncio.StreamWriter) -> None:
+        try:
+            while True:
+                chunk = await src.read(65536)
+                if not chunk:
+                    break
+                dst.write(chunk)
+                await dst.drain()
+        except (OSError, asyncio.CancelledError):
+            pass
+        finally:
+            try:
+                if dst.can_write_eof():
+                    dst.write_eof()
+            except OSError:
+                pass
+
+    await asyncio.gather(pipe(reader_a, writer_b), pipe(reader_b, writer_a))
+
+
+async def _start_ssrf_safe_proxy(upstream_proxy: str | None = None):
+    """Run an ephemeral localhost HTTP proxy that validates every target against public IPs."""
+    upstream_parts = urlsplit(upstream_proxy) if upstream_proxy else None
+    use_http_upstream = bool(
+        upstream_parts and upstream_parts.scheme == 'http' and upstream_parts.hostname
+    )
+
+    async def handle_client(client_reader: asyncio.StreamReader, client_writer: asyncio.StreamWriter) -> None:
+        remote_writer: asyncio.StreamWriter | None = None
+        try:
+            header_block = await asyncio.wait_for(client_reader.readuntil(b'\r\n\r\n'), timeout=10)
+        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, TimeoutError, OSError):
+            client_writer.close()
+            return
+
+        try:
+            lines = header_block.decode('latin-1').split('\r\n')
+            request_line = lines[0].split(' ', 2)
+            if len(request_line) != 3:
+                raise ValueError('malformed request line')
+            method, target, version = request_line
+            method_upper = method.upper()
+
+            if method_upper == 'CONNECT':
+                host, port = _parse_connect_authority(target)
+                addresses = await _resolve_public_addresses(host, port)
+                if use_http_upstream:
+                    up_port = upstream_parts.port or 8080
+                    remote_reader, remote_writer = await asyncio.wait_for(
+                        asyncio.open_connection(upstream_parts.hostname, up_port),
+                        timeout=10,
+                    )
+                    remote_writer.write(header_block)
+                    await remote_writer.drain()
+                else:
+                    family, _, _, _, sockaddr = addresses[0]
+                    remote_reader, remote_writer = await asyncio.wait_for(
+                        asyncio.open_connection(sockaddr[0], port, family=family),
+                        timeout=10,
+                    )
+                    client_writer.write(b'HTTP/1.1 200 Connection Established\r\n\r\n')
+                    await client_writer.drain()
+                await _relay_streams(client_reader, client_writer, remote_reader, remote_writer)
+                return
+
+            parts = urlsplit(target)
+            if (
+                parts.scheme.lower() != 'http'
+                or not parts.hostname
+                or parts.username
+                or parts.password
+                or parts.port not in (None, 80, 443)
+            ):
+                raise ValueError('disallowed proxy URL')
+            port = parts.port or 80
+            addresses = await _resolve_public_addresses(parts.hostname, port)
+
+            if use_http_upstream:
+                up_port = upstream_parts.port or 8080
+                remote_reader, remote_writer = await asyncio.wait_for(
+                    asyncio.open_connection(upstream_parts.hostname, up_port),
+                    timeout=10,
+                )
+                remote_writer.write(header_block)
+            else:
+                family, _, _, _, sockaddr = addresses[0]
+                remote_reader, remote_writer = await asyncio.wait_for(
+                    asyncio.open_connection(sockaddr[0], port, family=family),
+                    timeout=10,
+                )
+                path = parts.path or '/'
+                if parts.query:
+                    path = f'{path}?{parts.query}'
+                forwarded_headers = [f'{method_upper} {path} {version}']
+                for header_line in lines[1:-2]:
+                    if not header_line:
+                        continue
+                    name = header_line.split(':', 1)[0].strip().lower()
+                    if name in ('proxy-connection', 'proxy-authorization'):
+                        continue
+                    forwarded_headers.append(header_line)
+                forwarded_headers.append('')
+                forwarded_headers.append('')
+                remote_writer.write('\r\n'.join(forwarded_headers).encode('latin-1'))
+
+            await remote_writer.drain()
+            await _relay_streams(client_reader, client_writer, remote_reader, remote_writer)
+        except (ValueError, OSError, TimeoutError):
+            try:
+                client_writer.write(b'HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+                await client_writer.drain()
+            except OSError:
+                pass
+        finally:
+            if remote_writer is not None:
+                remote_writer.close()
+            client_writer.close()
+
+    server = await asyncio.start_server(handle_client, '127.0.0.1', 0)
+    port = server.sockets[0].getsockname()[1]
+    return server, f'http://127.0.0.1:{port}'
+
+
 async def _download_hls_stream(record, selected, headers, proxy):
     url = selected['url']
     await public_media_url(url)
@@ -179,22 +348,29 @@ async def _download_hls_stream(record, selected, headers, proxy):
         for k, v in headers.items()
         if k.lower() in ('user-agent', 'referer', 'origin')
     )
-    cmd = [
-        imageio_ffmpeg.get_ffmpeg_exe(),
-        '-y',
-        '-loglevel', 'error',
-    ]
-    if header_lines:
-        cmd.extend(['-headers', header_lines])
-    if proxy:
-        cmd.extend(['-http_proxy', proxy])
-    cmd.extend(['-i', url, '-c', 'copy', '-movflags', '+faststart', str(output_path)])
-
+    proxy_server = None
     try:
+        proxy_server, local_proxy_url = await _start_ssrf_safe_proxy(proxy)
+        cmd = [
+            imageio_ffmpeg.get_ffmpeg_exe(),
+            '-y',
+            '-loglevel', 'error',
+            '-protocol_whitelist', 'http,https,tcp,tls,crypto',
+            '-http_proxy', local_proxy_url,
+        ]
+        if header_lines:
+            cmd.extend(['-headers', header_lines])
+        cmd.extend(['-i', url, '-c', 'copy', '-movflags', '+faststart', str(output_path)])
+
+        child_env = {
+            k: v for k, v in os.environ.items()
+            if k.lower() not in ('http_proxy', 'https_proxy', 'all_proxy', 'no_proxy')
+        }
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env=child_env,
         )
         try:
             await asyncio.wait_for(proc.communicate(), timeout=240)
@@ -202,6 +378,11 @@ async def _download_hls_stream(record, selected, headers, proxy):
             proc.kill()
             await proc.communicate()
             raise HTTPException(502, 'Timed out while downloading media stream.') from None
+        finally:
+            proxy_server.close()
+            await proxy_server.wait_closed()
+            proxy_server = None
+
         if proc.returncode != 0 or not output_path.is_file() or output_path.stat().st_size == 0:
             raise HTTPException(502, 'Unable to download from the video platform. Please try again.')
         size = output_path.stat().st_size
@@ -224,6 +405,9 @@ async def _download_hls_stream(record, selected, headers, proxy):
             background=BackgroundTask(cleanup),
         )
     except Exception:
+        if proxy_server is not None:
+            proxy_server.close()
+            await proxy_server.wait_closed()
         cleanup()
         raise
 

@@ -164,6 +164,14 @@ def map_content(content: Any, platform: str, original_url: str) -> dict[str, Any
     if not formats:
         return None
 
+    if resolved_platform == 'tiktok':
+        unbound = [
+            item for item in formats
+            if 'webapp-prime' not in (urlsplit(item['url']).hostname or '').lower()
+        ]
+        if unbound:
+            formats = unbound
+
     formats.sort(
         key=lambda item: (
             max(item['height'] or 0, item['width'] or 0),

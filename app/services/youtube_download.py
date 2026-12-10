@@ -1,6 +1,7 @@
 """Refresh and download YouTube in one extractor session, including audio."""
 
 import asyncio
+import ipaddress
 import logging
 from pathlib import Path
 import re
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 _global_download_semaphore = asyncio.Semaphore(max(1, settings.YOUTUBE_DOWNLOAD_MAX_CONCURRENCY))
 _user_download_semaphores: dict[int | str, asyncio.Semaphore] = {}
+_user_semaphore_refs: dict[int | str, int] = {}
 _global_waiting_downloads = 0
 
 
@@ -40,13 +42,30 @@ def _user_semaphore(user_id: int | str) -> asyncio.Semaphore:
     )
 
 
+def _retain_user_semaphore(user_id: int | str) -> asyncio.Semaphore:
+    sem = _user_semaphore(user_id)
+    _user_semaphore_refs[user_id] = _user_semaphore_refs.get(user_id, 0) + 1
+    return sem
+
+
+def _release_user_semaphore_ref(user_id: int | str, sem: asyncio.Semaphore) -> None:
+    remaining = _user_semaphore_refs.get(user_id, 0) - 1
+    if remaining <= 0:
+        _user_semaphore_refs.pop(user_id, None)
+        if _user_download_semaphores.get(user_id) is sem:
+            _user_download_semaphores.pop(user_id, None)
+    else:
+        _user_semaphore_refs[user_id] = remaining
+
+
 async def _acquire_download_slots(user_id: int | str, request=None):
     global _global_waiting_downloads
-    user_sem = _user_semaphore(user_id)
+    user_sem = _retain_user_semaphore(user_id)
 
     try:
         await asyncio.wait_for(user_sem.acquire(), timeout=0.05)
     except TimeoutError:
+        _release_user_semaphore_ref(user_id, user_sem)
         raise HTTPException(429, 'You already have a YouTube download running. Please wait for it to finish.') from None
 
     try:
@@ -55,6 +74,7 @@ async def _acquire_download_slots(user_id: int | str, request=None):
     except TimeoutError:
         if _global_waiting_downloads >= max(0, settings.YOUTUBE_DOWNLOAD_QUEUE_SIZE):
             user_sem.release()
+            _release_user_semaphore_ref(user_id, user_sem)
             raise HTTPException(429, 'The YouTube download queue is full. Please try again shortly.') from None
 
     _global_waiting_downloads += 1
@@ -68,6 +88,7 @@ async def _acquire_download_slots(user_id: int | str, request=None):
                     raise ClientDisconnected()
     except BaseException:
         user_sem.release()
+        _release_user_semaphore_ref(user_id, user_sem)
         raise
     finally:
         _global_waiting_downloads -= 1
@@ -174,13 +195,29 @@ def fetch(original_url, selected, directory, include_audio=True, cached_info=Non
     return path
 
 
+def _valid_ip(candidate: str | None) -> str | None:
+    if not candidate:
+        return None
+    try:
+        return str(ipaddress.ip_address(candidate.strip()))
+    except ValueError:
+        return None
+
+
 def _guest_slot_key(request) -> str:
-    forwarded = request.headers.get('x-forwarded-for') if getattr(request, 'headers', None) else None
-    if forwarded:
-        client_ip = forwarded.split(',')[0].strip()
-        if client_ip:
-            return f'guest:{client_ip}'
-    client_host = getattr(getattr(request, 'client', None), 'host', None)
+    client_host = _valid_ip(getattr(getattr(request, 'client', None), 'host', None))
+    if client_host and ipaddress.ip_address(client_host).is_global:
+        return f'guest:{client_host}'
+    headers = getattr(request, 'headers', None)
+    if headers:
+        for header_name in ('x-vercel-forwarded-for', 'x-forwarded-for'):
+            raw = headers.get(header_name)
+            if raw:
+                # Use the rightmost proxy-appended address rather than the spoofable leftmost entry.
+                for part in reversed(raw.split(',')):
+                    ip = _valid_ip(part)
+                    if ip:
+                        return f'guest:{ip}'
     return f"guest:{client_host or 'unknown'}"
 
 
@@ -198,6 +235,7 @@ async def download(record, selected, include_audio=True, user_id: int | None = 0
             released = True
             user_sem.release()
             _global_download_semaphore.release()
+            _release_user_semaphore_ref(slot_key, user_sem)
 
     cached_formats = []
     for candidate in getattr(record, 'formats', None) or []:

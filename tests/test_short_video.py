@@ -386,7 +386,7 @@ class DtkFallbackTests(unittest.IsolatedAsyncioTestCase):
         )
         result = dtk.map_content(payload, 'tiktok', TT)
         self.assertEqual(result['title'], 'DTK作者 的视频')
-        self.assertEqual(urlsplit(result['formats'][0]['url']).hostname, 'www.tiktok.com')
+        self.assertEqual([urlsplit(f['url']).hostname for f in result['formats']], ['www.tiktok.com'])
         self.assertEqual(result['formats'][0]['ext'], 'mp4')
         self.assertEqual(result['formats'][0]['vcodec'], 'h264')
 

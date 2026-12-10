@@ -199,3 +199,49 @@ class YouTubeStreamingTests(unittest.IsolatedAsyncioTestCase):
             await response.background()
         self.assertIn(b'ftyp', data)
         self.assertFalse(paths[0].parent.exists())
+
+    def test_guest_slot_key_ignores_spoofed_leftmost_forwarded_for(self):
+        proxied_req = SimpleNamespace(
+            client=SimpleNamespace(host='127.0.0.1'),
+            headers={'x-forwarded-for': '1.2.3.4, 198.51.100.25'},
+        )
+        self.assertEqual(youtube._guest_slot_key(proxied_req), 'guest:198.51.100.25')
+
+        direct_req = SimpleNamespace(
+            client=SimpleNamespace(host='93.184.216.34'),
+            headers={'x-forwarded-for': '1.2.3.4'},
+        )
+        self.assertEqual(youtube._guest_slot_key(direct_req), 'guest:93.184.216.34')
+
+    async def test_user_semaphore_is_cleaned_up_after_download(self):
+        original_users = youtube._user_download_semaphores
+        original_refs = youtube._user_semaphore_refs
+        youtube._user_download_semaphores = {}
+        youtube._user_semaphore_refs = {}
+
+        def fixture(_url, _selected, directory, _audio, _cached, _cancel):
+            path = Path(directory) / 'video.mp4'
+            path.write_bytes(b'\x00\x00\x00\x18ftypmp42fixture')
+            return path
+
+        req = SimpleNamespace(
+            client=SimpleNamespace(host='127.0.0.1'),
+            headers={'x-forwarded-for': '198.51.100.77'},
+            is_disconnected=AsyncMock(return_value=False),
+        )
+        try:
+            with patch.object(youtube, 'fetch', side_effect=fixture):
+                response = await youtube.download(
+                    SimpleNamespace(original_url=URL, title='Fixture'),
+                    {'format_id': '137'},
+                    user_id=None,
+                    request=req,
+                )
+                self.assertIn('guest:198.51.100.77', youtube._user_download_semaphores)
+                _ = b''.join([chunk async for chunk in response.body_iterator])
+                await response.background()
+            self.assertEqual(youtube._user_download_semaphores, {})
+            self.assertEqual(youtube._user_semaphore_refs, {})
+        finally:
+            youtube._user_download_semaphores = original_users
+            youtube._user_semaphore_refs = original_refs
