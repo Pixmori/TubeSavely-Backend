@@ -29,7 +29,25 @@ UNAVAILABLE_ERROR_CODES = frozenset({
 
 
 def dtk_base_url() -> str:
-    return (settings.DTK_API_BASE_URL or '').strip().rstrip('/')
+    nodes = dtk_nodes()
+    return nodes[0][0] if nodes else ''
+
+
+def dtk_nodes() -> list[tuple[str, str]]:
+    """Return configured (base_url, api_key) pairs for DTK failover."""
+    urls = [
+        item.strip().rstrip('/')
+        for item in (settings.DTK_API_BASE_URL or '').split(',')
+        if item.strip()
+    ]
+    if not urls:
+        return []
+    keys = [item.strip() for item in (settings.DTK_API_KEY or '').split(',') if item.strip()]
+    nodes: list[tuple[str, str]] = []
+    for idx, url in enumerate(urls):
+        key = keys[idx] if idx < len(keys) else (keys[0] if len(keys) == 1 else '')
+        nodes.append((url, key))
+    return nodes
 
 
 def dtk_wait_seconds() -> float:
@@ -49,11 +67,13 @@ def dtk_timeout_seconds(wait_seconds: float) -> float:
     return max(minimum, value)
 
 
-def _request_headers() -> dict[str, str]:
+def _request_headers(api_key: str = '') -> dict[str, str]:
     headers = {'Accept': 'application/json'}
-    api_key = (settings.DTK_API_KEY or '').strip()
-    if api_key:
-        headers['X-API-Key'] = api_key
+    token = (api_key or settings.DTK_API_KEY or '').strip()
+    if ',' in token:
+        token = token.split(',')[0].strip()
+    if token:
+        headers['X-API-Key'] = token
     return headers
 
 
@@ -222,25 +242,21 @@ def _safe_json(response: httpx.Response) -> dict[str, Any] | None:
     return payload if isinstance(payload, dict) else None
 
 
-async def parse(url: str, platform: str | None = None) -> dict[str, Any] | None:
-    """Fallback to DTK POST /api/v1/parse (with ?wait= and task polling)."""
-    base_url = dtk_base_url()
-    if not base_url:
-        return None
-    resolved_platform = platform or platform_of(url)
-    if not resolved_platform:
-        return None
-
-    wait_seconds = dtk_wait_seconds()
-    total_timeout = dtk_timeout_seconds(wait_seconds)
+async def _parse_single_node(
+    base_url: str,
+    api_key: str,
+    url: str,
+    resolved_platform: str,
+    wait_seconds: float,
+    total_timeout: float,
+) -> dict[str, Any] | None:
     deadline = time.monotonic() + total_timeout
-
     params: dict[str, Any] = {'lang': 'zh'}
     if wait_seconds > 0:
         params['wait'] = wait_seconds
 
     try:
-        async with httpx.AsyncClient(headers=_request_headers(), trust_env=False) as client:
+        async with httpx.AsyncClient(headers=_request_headers(api_key), trust_env=False) as client:
             initial_timeout = max(5.0, min(total_timeout, wait_seconds + 10.0))
             response = await client.post(
                 f'{base_url}/api/v1/parse',
@@ -250,7 +266,7 @@ async def parse(url: str, platform: str | None = None) -> dict[str, Any] | None:
             )
             payload = _safe_json(response)
             if payload is None:
-                logger.warning('DTK fallback returned non-JSON response (status=%s)', response.status_code)
+                logger.warning('DTK fallback (%s) returned non-JSON response (status=%s)', base_url, response.status_code)
                 return None
 
             if response.status_code == 200 and payload.get('success') is True:
@@ -263,18 +279,18 @@ async def parse(url: str, platform: str | None = None) -> dict[str, Any] | None:
             task_data = payload.get('data') if isinstance(payload.get('data'), dict) else {}
             task_id = str(task_data.get('task_id') or '').strip()
             if not task_id:
-                logger.warning('DTK fallback returned 202 without task_id')
+                logger.warning('DTK fallback (%s) returned 202 without task_id', base_url)
                 return None
 
             while True:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    logger.warning('DTK fallback timed out polling task %s', task_id)
+                    logger.warning('DTK fallback (%s) timed out polling task %s', base_url, task_id)
                     return None
                 await asyncio.sleep(min(POLL_INTERVAL_SECONDS, remaining))
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    logger.warning('DTK fallback timed out polling task %s', task_id)
+                    logger.warning('DTK fallback (%s) timed out polling task %s', base_url, task_id)
                     return None
 
                 poll_resp = await client.get(
@@ -284,7 +300,7 @@ async def parse(url: str, platform: str | None = None) -> dict[str, Any] | None:
                 )
                 poll_payload = _safe_json(poll_resp)
                 if poll_payload is None:
-                    logger.warning('DTK task poll returned non-JSON response (status=%s)', poll_resp.status_code)
+                    logger.warning('DTK task poll (%s) returned non-JSON response (status=%s)', base_url, poll_resp.status_code)
                     return None
 
                 if poll_resp.status_code != 200 or poll_payload.get('success') is not True:
@@ -299,10 +315,38 @@ async def parse(url: str, platform: str | None = None) -> dict[str, Any] | None:
                     _handle_dtk_error(view.get('error'), resolved_platform, poll_resp.status_code)
                     return None
                 if state not in ('queued', 'running'):
-                    logger.warning('DTK task %s returned unexpected state %s', task_id, state or 'empty')
+                    logger.warning('DTK task %s (%s) returned unexpected state %s', task_id, base_url, state or 'empty')
                     return None
     except VideoParseError:
         raise
     except (httpx.HTTPError, TimeoutError, OSError) as exc:
-        logger.warning('DTK fallback request failed for %s (%s)', resolved_platform, type(exc).__name__)
+        logger.warning('DTK fallback request failed for %s at %s (%s)', resolved_platform, base_url, type(exc).__name__)
         return None
+
+
+async def parse(url: str, platform: str | None = None) -> dict[str, Any] | None:
+    """Fallback to DTK POST /api/v1/parse with multi-node failover."""
+    nodes = dtk_nodes()
+    if not nodes:
+        return None
+    resolved_platform = platform or platform_of(url)
+    if not resolved_platform:
+        return None
+
+    wait_seconds = dtk_wait_seconds()
+    total_timeout = dtk_timeout_seconds(wait_seconds)
+
+    for index, (base_url, api_key) in enumerate(nodes):
+        result = await _parse_single_node(
+            base_url,
+            api_key,
+            url,
+            resolved_platform,
+            wait_seconds,
+            total_timeout,
+        )
+        if result is not None:
+            return result
+        if index + 1 < len(nodes):
+            logger.info('DTK node %s failed for %s; failing over to next node', base_url, resolved_platform)
+    return None

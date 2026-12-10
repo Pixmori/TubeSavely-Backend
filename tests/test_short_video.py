@@ -511,3 +511,34 @@ class DtkFallbackTests(unittest.IsolatedAsyncioTestCase):
                 await dtk.parse(DY, platform='douyin')
         self.assertEqual(caught.exception.code, 404)
         self.assertEqual(caught.exception.reason, 'douyin_content_unavailable')
+
+    async def test_parse_fails_over_to_second_dtk_node(self):
+        fail_resp = response(json.dumps({
+            'success': False,
+            'data': None,
+            'error': {'code': 'IDENTITY_POOL_EXHAUSTED', 'message': 'pool empty'},
+            'meta': {},
+        }), status=503)
+        ok_resp = response(json.dumps({
+            'success': True,
+            'data': dtk_content('douyin'),
+            'error': None,
+            'meta': {},
+        }), status=200)
+        fake_client = MagicMock()
+        inner = SimpleNamespace(post=AsyncMock(side_effect=[fail_resp, ok_resp]), get=AsyncMock())
+        fake_client.__aenter__ = AsyncMock(return_value=inner)
+        fake_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch.object(dtk.settings, 'DTK_API_BASE_URL', 'http://101.132.195.154:8000,http://85.239.232.65:8000'), \
+             patch.object(dtk.settings, 'DTK_API_KEY', 'key_node_1,key_node_2'), \
+             patch.object(dtk.httpx, 'AsyncClient', return_value=fake_client) as client_factory:
+            result = await dtk.parse(DY, platform='douyin')
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result['video_id'], ID)
+        self.assertEqual(inner.post.await_count, 2)
+        self.assertEqual(inner.post.call_args_list[0].args[0], 'http://101.132.195.154:8000/api/v1/parse')
+        self.assertEqual(inner.post.call_args_list[1].args[0], 'http://85.239.232.65:8000/api/v1/parse')
+        self.assertEqual(client_factory.call_args_list[0].kwargs['headers']['X-API-Key'], 'key_node_1')
+        self.assertEqual(client_factory.call_args_list[1].kwargs['headers']['X-API-Key'], 'key_node_2')

@@ -302,6 +302,35 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['platform'], 'kuaishou')
         self.assertEqual(result['formats'][0]['url'], 'https://cdn.example/ks.mp4')
 
+    async def test_parse_video_service_extract_fails_over_to_second_node(self):
+        from app.services import video as video_service
+
+        ok_resp = SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                'code': 200,
+                'data': {
+                    'platform': 'kuaishou',
+                    'title': '节点2成功',
+                    'video_url': 'https://cdn.example/ks2.mp4',
+                },
+            },
+        )
+        fake_client = MagicMock()
+        inner = SimpleNamespace(get=AsyncMock(side_effect=[RuntimeError('node1 down'), ok_resp]))
+        fake_client.__aenter__ = AsyncMock(return_value=inner)
+        fake_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch.object(video_service.settings, 'PARSE_VIDEO_BASE_URL', 'http://101.132.195.154:18080,http://85.239.232.65:18080'), \
+             patch.object(video_service.httpx, 'AsyncClient', return_value=fake_client):
+            result = await video_service.parse_video_service_extract('https://www.kuaishou.com/f/X3WcgZrbGXVcWWa')
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result['title'], '节点2成功')
+        self.assertEqual(inner.get.await_count, 2)
+        self.assertEqual(inner.get.call_args_list[0].args[0], 'http://101.132.195.154:18080/video/share/url/parse')
+        self.assertEqual(inner.get.call_args_list[1].args[0], 'http://85.239.232.65:18080/video/share/url/parse')
+
     async def test_extend_parse_falls_back_to_parse_video_service(self):
         from app.services import video as video_service
 
