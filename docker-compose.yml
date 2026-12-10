@@ -5,10 +5,21 @@ services:
       - "9527:9527"
     env_file:
       - .env.production
+    environment:
+      YOUTUBE_POT_BASE_URL: ${YOUTUBE_POT_BASE_URL:-http://bgutil-provider:4416}
+    depends_on:
+      - bgutil-provider
     volumes:
       - ./downloads:/app/downloads
       - ./logs:/app/logs
       - ./cookies:/app/cookies
+    restart: unless-stopped
+
+  bgutil-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider:2.0.2
+    init: true
+    ports:
+      - "127.0.0.1:4416:4416"
     restart: unless-stopped
 
   parse-video:

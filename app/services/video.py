@@ -10,6 +10,7 @@ import httpx
 from app.vendor import yt_dlp
 from app.core.config import settings
 from app.services.video_runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, initialize_youtube_guest
+from app.services.youtube_pot import apply_youtube_pot_options
 from app.services.video_urls import extract_url, platform_of
 from app.services import short_video
 from app.models.video import Video
@@ -156,10 +157,10 @@ async def _yt_dlp_parse(url: str, cookie_override=None):
         }
 
         platform = platform_of(url)
-        if is_youtube_url(url) and not cookies_file:
-            # Match the public VISIONOS stream path used by YoutubeExplode;
-            # avoid an additional unauthenticated Web player request.
-            ydl_opts['extractor_args'] = {'youtube': {'player_client': ['visionos']}}
+        if is_youtube_url(url):
+            pot_enabled = apply_youtube_pot_options(ydl_opts, has_cookies=bool(cookies_file))
+            if pot_enabled:
+                logger.info('YouTube bgutil HTTP PO token provider is configured')
         if platform:
             ydl_opts['proxy'] = short_video.platform_proxy(platform) or ''
             ydl_opts['http_headers'] = {'User-Agent': short_video.USER_AGENT}

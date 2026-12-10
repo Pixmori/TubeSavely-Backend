@@ -25,6 +25,8 @@ mkdir -p downloads logs cookies
 
 视频平台 Cookie 可以挂载到 `cookies/youtube.txt`、`cookies/douyin.txt`、`cookies/tiktok.txt`，或使用 README 中的 Base64 环境变量。Cookie、环境文件和数据库备份不应提交到 Git，也不会打包进 Docker 镜像。
 
+Compose 默认同时启动 `bgutil-provider`（`brainicism/bgutil-ytdlp-pot-provider:2.0.2`，仅绑定 `127.0.0.1:4416` 并在容器内网向 `api` 提供 `http://bgutil-provider:4416`）与 `parse-video` sidecar。若不需要 PO Token 服务或改为外部地址，可在 `.env.production` 中覆盖 `YOUTUBE_POT_BASE_URL`（设为空字符串即关闭）。
+
 ## 构建与启动
 
 ```bash

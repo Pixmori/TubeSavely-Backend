@@ -20,6 +20,7 @@ from app.services.video_runtime import (
     ExtractorLogger, VideoParseError, extraction_error,
     javascript_runtimes, youtube_cookie_file, youtube_proxy, initialize_youtube_guest,
 )
+from app.services.youtube_pot import apply_youtube_pot_options
 
 logger = logging.getLogger(__name__)
 
@@ -132,8 +133,7 @@ def fetch(original_url, selected, directory, include_audio=True, cached_info=Non
     with youtube_cookie_file(settings.YOUTUBE_COOKIES_BASE64) as cookies:
         if cookies:
             options['cookiefile'] = cookies
-        else:
-            options['extractor_args'] = {'youtube': {'player_client': ['visionos']}}
+        apply_youtube_pot_options(options, has_cookies=bool(cookies))
         preferred_proxy = '' if selected.get('direct_download') is True else youtube_proxy()
         attempts = [(preferred_proxy, cached_info)]
         if cached_info:
