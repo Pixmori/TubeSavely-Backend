@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from curl_cffi.requests import Cookies
 
-from app.services import short_video as sv, video
+from app.services import short_video as sv, short_video_dtk as dtk, video
 from app.services.video_runtime import VideoParseError
 from app.services.video_urls import content_id, extract_url, platform_of
 from app.vendor.short_video_signing import sm3, tiktok_sign, websign
@@ -236,9 +236,10 @@ class AsyncParserTests(unittest.IsolatedAsyncioTestCase):
         error = sv.failure('tiktok', 'signature_rejected')
         with patch.object(sv, 'parse', new=AsyncMock(side_effect=error)):
             with patch.object(video, 'yt_dlp_parse', new=AsyncMock(side_effect=sv.failure('tiktok', 'upstream_changed'))):
-                with patch.object(video, 'openapi_parse') as external:
-                    with self.assertRaises(VideoParseError) as caught:
-                        await video.dispatch(TT)
+                with patch.object(dtk, 'parse', new=AsyncMock(return_value=None)):
+                    with patch.object(video, 'openapi_parse') as external:
+                        with self.assertRaises(VideoParseError) as caught:
+                            await video.dispatch(TT)
         self.assertIs(caught.exception, error)
         external.assert_not_called()
 
@@ -257,3 +258,256 @@ class AsyncParserTests(unittest.IsolatedAsyncioTestCase):
         dispatch.assert_awaited_once_with(TT)
         self.assertEqual(result.video_id, ID)
         self.assertEqual(charge.call_args.kwargs['video_data'].platform, 'tiktok')
+
+    async def test_dispatch_falls_back_to_dtk_after_local_and_ytdlp_fail(self):
+        fallback_data = sv.parse_item(item('douyin'), 'douyin', ID, DY)
+        with patch.object(sv, 'parse', new=AsyncMock(side_effect=sv.failure('douyin', 'risk_control'))), \
+             patch.object(video, 'yt_dlp_parse', new=AsyncMock(side_effect=sv.failure('douyin', 'risk_control'))), \
+             patch.object(dtk, 'parse', new=AsyncMock(return_value=fallback_data)) as dtk_call:
+            result = await video.dispatch(DY)
+        self.assertEqual(result, fallback_data)
+        dtk_call.assert_awaited_once_with(DY, platform='douyin')
+
+    async def test_dispatch_falls_back_to_dtk_when_local_cookies_invalid(self):
+        fallback_data = sv.parse_item(item('tiktok'), 'tiktok', ID, TT)
+        with patch.object(sv, 'parse', new=AsyncMock(side_effect=sv.failure('tiktok', 'cookies_invalid'))), \
+             patch.object(video, 'yt_dlp_parse', new=AsyncMock()) as ytdlp_call, \
+             patch.object(dtk, 'parse', new=AsyncMock(return_value=fallback_data)) as dtk_call:
+            result = await video.dispatch(TT)
+        self.assertEqual(result, fallback_data)
+        ytdlp_call.assert_not_awaited()
+        dtk_call.assert_awaited_once_with(TT, platform='tiktok')
+
+    async def test_dispatch_does_not_call_dtk_for_non_503_errors(self):
+        error = sv.failure('douyin', 'unsupported_album', 422)
+        with patch.object(sv, 'parse', new=AsyncMock(side_effect=error)), \
+             patch.object(dtk, 'parse', new=AsyncMock()) as dtk_call:
+            with self.assertRaises(VideoParseError) as caught:
+                await video.dispatch(DY)
+        self.assertIs(caught.exception, error)
+        dtk_call.assert_not_awaited()
+
+
+def dtk_content(platform='douyin', **overrides):
+    base = {
+        'platform': platform,
+        'content_id': ID,
+        'kind': 'video',
+        'web_url': DY if platform == 'douyin' else TT,
+        'title': 'DTK标题',
+        'description': 'DTK标题\n更多描述',
+        'duration_ms': 15400,
+        'is_deleted': False,
+        'is_private': False,
+        'author': {'uid': 'u1', 'nickname': 'DTK作者', 'unique_id': 'dtk_user'},
+        'stats': {'play_count': 1000, 'digg_count': 250},
+        'media': {
+            'covers': [{'url': 'https://img.example/cover.jpg', 'urls': ['https://img.example/cover.jpg']}],
+            'video': {
+                'url': 'https://cdn.example/main.mp4',
+                'urls': ['https://cdn.example/main.mp4', 'https://backup.example/main.mp4'],
+                'width': 720,
+                'height': 1280,
+                'bitrate': 1000000,
+                'format': 'mp4',
+                'size_bytes': 102400,
+                'watermark': False,
+            },
+            'streams': [
+                {
+                    'url': 'https://cdn.example/1080.mp4',
+                    'urls': ['https://cdn.example/1080.mp4'],
+                    'width': 1080,
+                    'height': 1920,
+                    'bitrate': 2500000,
+                    'format': 'mp4',
+                    'size_bytes': 204800,
+                    'watermark': False,
+                },
+                {
+                    'url': 'https://cdn.example/watermarked.mp4',
+                    'urls': ['https://cdn.example/watermarked.mp4'],
+                    'width': 1080,
+                    'height': 1920,
+                    'bitrate': 3000000,
+                    'format': 'mp4',
+                    'size_bytes': 300000,
+                    'watermark': True,
+                },
+            ],
+            'images': [],
+            'access': {'referer': f'https://www.{platform}.com/', 'session_bound': platform == 'tiktok'},
+        },
+    }
+    base.update(overrides)
+    return base
+
+
+class DtkFallbackTests(unittest.IsolatedAsyncioTestCase):
+    def test_map_content_douyin_prefers_clean_highest_quality_streams(self):
+        result = dtk.map_content(dtk_content('douyin'), 'douyin', DY)
+        self.assertEqual(result['video_id'], ID)
+        self.assertEqual(result['platform'], 'douyin')
+        self.assertEqual(result['title'], 'DTK标题')
+        self.assertEqual(result['description'], 'DTK标题\n更多描述')
+        self.assertEqual(result['duration'], '15')
+        self.assertEqual(result['thumbnail'], 'https://img.example/cover.jpg')
+        self.assertEqual(result['author'], 'DTK作者')
+        self.assertEqual(result['view_count'], 1000)
+        self.assertEqual(result['like_count'], 250)
+        urls = [fmt['url'] for fmt in result['formats']]
+        self.assertEqual(urls, ['https://cdn.example/1080.mp4', 'https://cdn.example/main.mp4', 'https://backup.example/main.mp4'])
+        self.assertEqual(result['formats'][0]['tbr'], 2500.0)
+        self.assertEqual(result['formats'][0]['filesize'], 204800)
+        self.assertEqual(video._create_video_base(result).platform, 'douyin')
+
+    def test_map_content_tiktok_prefers_first_party_mirror_and_handles_empty_caption(self):
+        payload = dtk_content(
+            'tiktok',
+            title='',
+            description='',
+            media={
+                'covers': [],
+                'video': {
+                    'url': 'https://v19-webapp-prime.tiktok.com/video.mp4',
+                    'urls': [
+                        'https://v19-webapp-prime.tiktok.com/video.mp4',
+                        'https://www.tiktok.com/aweme/v1/play/?video_id=fixture',
+                    ],
+                    'width': 1080,
+                    'height': 1920,
+                    'bitrate': 2000000,
+                    'format': 'h264',
+                    'watermark': False,
+                },
+                'streams': [],
+                'images': [],
+            },
+        )
+        result = dtk.map_content(payload, 'tiktok', TT)
+        self.assertEqual(result['title'], 'DTK作者 的视频')
+        self.assertEqual(urlsplit(result['formats'][0]['url']).hostname, 'www.tiktok.com')
+        self.assertEqual(result['formats'][0]['ext'], 'mp4')
+        self.assertEqual(result['formats'][0]['vcodec'], 'h264')
+
+    def test_map_content_handles_album_private_deleted_and_live(self):
+        for overrides, reason, code in (
+            ({'kind': 'image_album'}, 'unsupported_album', 422),
+            ({'is_deleted': True}, 'content_unavailable', 404),
+            ({'is_private': True}, 'content_unavailable', 404),
+            ({'kind': 'live'}, 'unsupported_url', 400),
+        ):
+            with self.assertRaises(VideoParseError) as error:
+                dtk.map_content(dtk_content('douyin', **overrides), 'douyin', DY)
+            self.assertTrue(error.exception.reason.endswith(reason))
+            self.assertEqual(error.exception.code, code)
+
+    async def test_parse_disabled_when_base_url_empty(self):
+        with patch.object(dtk.settings, 'DTK_API_BASE_URL', ''):
+            self.assertIsNone(await dtk.parse(DY, platform='douyin'))
+
+    async def test_parse_sync_200_sends_api_key_and_wait_param(self):
+        post_resp = response(json.dumps({'success': True, 'data': dtk_content('douyin'), 'error': None, 'meta': {}}), status=200)
+        fake_client = MagicMock()
+        inner = SimpleNamespace(post=AsyncMock(return_value=post_resp), get=AsyncMock())
+        fake_client.__aenter__ = AsyncMock(return_value=inner)
+        fake_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch.object(dtk.settings, 'DTK_API_BASE_URL', 'http://85.239.232.65:8000/'), \
+             patch.object(dtk.settings, 'DTK_API_KEY', 'dtk_secret_key'), \
+             patch.object(dtk.settings, 'DTK_API_WAIT_SECONDS', 20.0), \
+             patch.object(dtk.httpx, 'AsyncClient', return_value=fake_client) as client_factory:
+            result = await dtk.parse(DY, platform='douyin')
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result['video_id'], ID)
+        self.assertEqual(client_factory.call_args.kwargs['headers']['X-API-Key'], 'dtk_secret_key')
+        post_call = inner.post.call_args
+        self.assertEqual(post_call.args[0], 'http://85.239.232.65:8000/api/v1/parse')
+        self.assertEqual(post_call.kwargs['params'], {'lang': 'zh', 'wait': 20.0})
+        self.assertEqual(post_call.kwargs['json'], {'url': DY, 'include_raw': False})
+        inner.get.assert_not_awaited()
+
+    async def test_parse_async_202_polls_until_done(self):
+        post_resp = response(json.dumps({
+            'success': True,
+            'data': {'task_id': 'task-123', 'state': 'queued'},
+            'error': None,
+            'meta': {},
+        }), status=202)
+        poll_running = response(json.dumps({
+            'success': True,
+            'data': {'task_id': 'task-123', 'state': 'running'},
+            'error': None,
+            'meta': {},
+        }), status=200)
+        poll_done = response(json.dumps({
+            'success': True,
+            'data': {'task_id': 'task-123', 'state': 'done', 'data': dtk_content('tiktok')},
+            'error': None,
+            'meta': {},
+        }), status=200)
+        fake_client = MagicMock()
+        inner = SimpleNamespace(
+            post=AsyncMock(return_value=post_resp),
+            get=AsyncMock(side_effect=[poll_running, poll_done]),
+        )
+        fake_client.__aenter__ = AsyncMock(return_value=inner)
+        fake_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch.object(dtk.settings, 'DTK_API_BASE_URL', 'http://85.239.232.65:8000'), \
+             patch.object(dtk.settings, 'DTK_API_KEY', ''), \
+             patch.object(dtk.asyncio, 'sleep', new=AsyncMock()), \
+             patch.object(dtk.httpx, 'AsyncClient', return_value=fake_client):
+            result = await dtk.parse(TT, platform='tiktok')
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result['platform'], 'tiktok')
+        self.assertEqual(inner.get.await_count, 2)
+        self.assertEqual(inner.get.call_args_list[0].args[0], 'http://85.239.232.65:8000/api/v1/tasks/task-123')
+
+    async def test_parse_returns_none_on_auth_or_transient_error(self):
+        unauth = response(json.dumps({
+            'success': False,
+            'data': None,
+            'error': {'code': 'UNAUTHENTICATED', 'message': 'Authentication failed.'},
+            'meta': {},
+        }), status=401)
+        fake_client = MagicMock()
+        inner = SimpleNamespace(post=AsyncMock(return_value=unauth))
+        fake_client.__aenter__ = AsyncMock(return_value=inner)
+        fake_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch.object(dtk.settings, 'DTK_API_BASE_URL', 'http://85.239.232.65:8000'), \
+             patch.object(dtk.httpx, 'AsyncClient', return_value=fake_client):
+            self.assertIsNone(await dtk.parse(DY, platform='douyin'))
+
+    async def test_parse_propagates_content_not_found_from_failed_task(self):
+        post_resp = response(json.dumps({
+            'success': True,
+            'data': {'task_id': 'task-404', 'state': 'queued'},
+            'error': None,
+            'meta': {},
+        }), status=202)
+        poll_failed = response(json.dumps({
+            'success': True,
+            'data': {
+                'task_id': 'task-404',
+                'state': 'failed',
+                'error': {'code': 'NOT_FOUND', 'message': '请求的资源不存在。'},
+            },
+            'error': None,
+            'meta': {},
+        }), status=200)
+        fake_client = MagicMock()
+        inner = SimpleNamespace(post=AsyncMock(return_value=post_resp), get=AsyncMock(return_value=poll_failed))
+        fake_client.__aenter__ = AsyncMock(return_value=inner)
+        fake_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch.object(dtk.settings, 'DTK_API_BASE_URL', 'http://85.239.232.65:8000'), \
+             patch.object(dtk.asyncio, 'sleep', new=AsyncMock()), \
+             patch.object(dtk.httpx, 'AsyncClient', return_value=fake_client):
+            with self.assertRaises(VideoParseError) as caught:
+                await dtk.parse(DY, platform='douyin')
+        self.assertEqual(caught.exception.code, 404)
+        self.assertEqual(caught.exception.reason, 'douyin_content_unavailable')

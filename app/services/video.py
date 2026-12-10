@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.services.video_runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, initialize_youtube_guest
 from app.services.youtube_pot import apply_youtube_pot_options
 from app.services.video_urls import extract_url, platform_of
-from app.services import short_video
+from app.services import short_video, short_video_dtk
 from app.models.video import Video
 from app.schemas.video import VideoCreate, VideoBase, VideoFormatBase
 from app.models.user import User
@@ -102,17 +102,26 @@ async def dispatch(url: str):
     try:
         url = extract_url(url)
         _ensure_public_video_url(url)
-        if platform_of(url):
+        platform = platform_of(url)
+        if platform:
             try:
                 return await short_video.parse(url)
             except VideoParseError as error:
                 logger.warning('Short video extraction failed: %s', error.reason)
-                if error.code != 503 or error.reason.endswith('cookies_invalid'):
+                if error.code != 503:
                     raise
-                try:
-                    return await yt_dlp_parse(url)
-                except VideoParseError:
-                    raise error from None
+                if not error.reason.endswith('cookies_invalid'):
+                    try:
+                        result = await yt_dlp_parse(url)
+                        if result:
+                            return result
+                    except VideoParseError:
+                        pass
+                fallback = await short_video_dtk.parse(url, platform=platform)
+                if fallback:
+                    logger.info('Short video fallback via DTK succeeded for %s', platform)
+                    return fallback
+                raise error from None
         data = await yt_dlp_parse(url)
         if data is None:
             data = openapi_parse(url)
