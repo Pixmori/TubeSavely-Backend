@@ -272,6 +272,13 @@ def parse_item(item, platform, video_id, original_url):
         stats = item.get('stats') or {}
     if not formats:
         raise failure(platform, 'upstream_changed')
+    if platform == 'tiktok':
+        unbound = [
+            item for item in formats
+            if 'webapp-prime' not in (urlsplit(item['url']).hostname or '').lower()
+        ]
+        if unbound:
+            formats = unbound
     # TikTok's regional CDN can return 403 while its same-quality web play
     # endpoint works. Prefer that alternative within each quality group.
     formats.sort(key=lambda x: (

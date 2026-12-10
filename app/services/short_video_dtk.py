@@ -102,6 +102,8 @@ def _handle_dtk_error(error: Any, platform: str, status_code: int | None = None)
     )
     if code in UNAVAILABLE_ERROR_CODES:
         raise short_video.failure(platform, 'content_unavailable', 404)
+    if code == 'INVALID_URL':
+        raise short_video.failure(platform, 'unsupported_url', 400)
 
 
 def map_content(content: Any, platform: str, original_url: str) -> dict[str, Any] | None:
