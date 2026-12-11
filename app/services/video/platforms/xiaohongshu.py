@@ -18,7 +18,12 @@ _MASTER_OBJECT = re.compile(r'\{[^{}]*"masterUrl"\s*:\s*"[^"]+"[^{}]*\}')
 
 
 def _unescape(value: str) -> str:
-    return value.replace('\\u002F', '/').replace('\\/', '/')
+    value = value.replace('\\u002F', '/').replace('\\/', '/')
+    # CDN URLs come back as http://; browsers block those as mixed content
+    # on the https site. The CDN serves the same object over https.
+    if value.startswith('http://'):
+        value = 'https://' + value[len('http://'):]
+    return value
 
 
 def parse_state(page: str) -> dict | None:
@@ -108,6 +113,9 @@ class XiaohongshuParser(PlatformParser):
         note_id = note.get('noteId') or next(
             (m.group(1) for m in map(_NOTE_ID.search, (final_url, url)) if m), '')
         duration = ((note.get('video') or {}).get('capa') or {}).get('duration') or 0
+        if not duration:
+            found = re.search(r'"videoDuration"\s*:\s*(\d+)', page)
+            duration = int(found.group(1)) // 1000 if found else 0
         liked = str((note.get('interactInfo') or {}).get('likedCount') or '0')
         return ParsedVideo(
             video_id=note_id,

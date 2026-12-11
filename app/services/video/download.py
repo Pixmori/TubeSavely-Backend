@@ -337,79 +337,89 @@ async def _start_ssrf_safe_proxy(upstream_proxy: str | None = None):
 async def _download_hls_stream(record, selected, headers, proxy):
     url = selected['url']
     await public_media_url(url)
-    directory = tempfile.mkdtemp(prefix='tubesavely-hls-')
-    output_path = Path(directory) / 'video.mp4'
-
-    def cleanup():
-        shutil.rmtree(directory, ignore_errors=True)
 
     header_lines = ''.join(
         f'{k}: {v}\r\n'
         for k, v in headers.items()
         if k.lower() in ('user-agent', 'referer', 'origin')
     )
-    proxy_server = None
-    try:
-        proxy_server, local_proxy_url = await _start_ssrf_safe_proxy(proxy)
-        cmd = [
-            imageio_ffmpeg.get_ffmpeg_exe(),
-            '-y',
-            '-loglevel', 'error',
-            '-protocol_whitelist', 'http,https,tcp,tls,crypto',
-            '-http_proxy', local_proxy_url,
-        ]
-        if header_lines:
-            cmd.extend(['-headers', header_lines])
-        cmd.extend(['-i', url, '-c', 'copy', '-movflags', '+faststart', str(output_path)])
+    proxy_server, local_proxy_url = await _start_ssrf_safe_proxy(proxy)
+    cmd = [
+        imageio_ffmpeg.get_ffmpeg_exe(),
+        '-y',
+        '-loglevel', 'error',
+        '-protocol_whitelist', 'http,https,tcp,tls,crypto',
+        '-http_proxy', local_proxy_url,
+    ]
+    if header_lines:
+        cmd.extend(['-headers', header_lines])
+    # Stream a fragmented MP4 straight to the client. Downloading the whole
+    # HLS stream to a temp file first left the browser at 0% for minutes.
+    cmd.extend([
+        '-i', url, '-c', 'copy',
+        '-movflags', '+frag_keyframe+empty_moov+default_base_moof',
+        '-f', 'mp4', 'pipe:1',
+    ])
 
-        child_env = {
-            k: v for k, v in os.environ.items()
-            if k.lower() not in ('http_proxy', 'https_proxy', 'all_proxy', 'no_proxy')
-        }
+    child_env = {
+        k: v for k, v in os.environ.items()
+        if k.lower() not in ('http_proxy', 'https_proxy', 'all_proxy', 'no_proxy')
+    }
+    try:
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=child_env,
         )
-        try:
-            await asyncio.wait_for(proc.communicate(), timeout=240)
-        except asyncio.TimeoutError:
-            proc.kill()
-            await proc.communicate()
-            raise HTTPException(502, 'Timed out while downloading media stream.') from None
-        finally:
-            proxy_server.close()
-            await proxy_server.wait_closed()
-            proxy_server = None
-
-        if proc.returncode != 0 or not output_path.is_file() or output_path.stat().st_size == 0:
-            raise HTTPException(502, 'Unable to download from the video platform. Please try again.')
-        size = output_path.stat().st_size
-
-        async def file_chunks():
-            try:
-                with open(output_path, 'rb') as fp:
-                    while True:
-                        chunk = await asyncio.to_thread(fp.read, 65536)
-                        if not chunk:
-                            break
-                        yield chunk
-            finally:
-                cleanup()
-
-        return StreamingResponse(
-            file_chunks(),
-            media_type='video/mp4',
-            headers=_attachment_headers(record.title, 'mp4', size=size),
-            background=BackgroundTask(cleanup),
-        )
     except Exception:
-        if proxy_server is not None:
-            proxy_server.close()
-            await proxy_server.wait_closed()
-        cleanup()
+        proxy_server.close()
+        await proxy_server.wait_closed()
         raise
+
+    async def drain_stderr():
+        try:
+            await proc.stderr.read()
+        except Exception:
+            pass
+
+    stderr_task = asyncio.create_task(drain_stderr())
+
+    async def cleanup():
+        if proc.returncode is None:
+            proc.kill()
+        await proc.wait()
+        stderr_task.cancel()
+        proxy_server.close()
+        await proxy_server.wait_closed()
+
+    # Fail fast (before committing to a 200 response) if ffmpeg cannot
+    # produce anything, e.g. the playlist URL has expired.
+    try:
+        first = await asyncio.wait_for(proc.stdout.read(65536), timeout=60)
+    except asyncio.TimeoutError:
+        await cleanup()
+        raise HTTPException(502, 'Timed out while downloading media stream.') from None
+    if not first:
+        await cleanup()
+        raise HTTPException(502, 'Unable to download from the video platform. Please try again.')
+
+    async def chunks():
+        try:
+            yield first
+            while True:
+                chunk = await proc.stdout.read(65536)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            await cleanup()
+
+    return StreamingResponse(
+        chunks(),
+        media_type='video/mp4',
+        headers=_attachment_headers(record.title, 'mp4'),
+    )
 
 
 async def download(db, user_id, original_url, format_id, include_audio=True, request=None):

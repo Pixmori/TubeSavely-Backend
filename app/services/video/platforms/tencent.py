@@ -84,17 +84,24 @@ class TencentParser(PlatformParser):
                 if actual in seen:
                     continue
                 seen.add(actual)
+                filesize = fi.get('fs')
+                if is_preview and filesize and duration:
+                    # fi.fs is the full-length size; the stream is only the
+                    # preview window (hls.et seconds). Scale the estimate.
+                    preview_seconds = (ui.get('hls') or {}).get('et') or 0
+                    if preview_seconds:
+                        filesize = int(filesize * preview_seconds / duration)
                 formats.append(ParsedFormat(
                     format_id=f'tencent-{actual}',
                     url=ui['url'] + playlist,
                     height=fi.get('height'),
                     width=fi.get('width'),
-                    filesize=fi.get('fs'),
+                    filesize=filesize,
                     note=(fi.get('resolution') or actual) + (' 试看' if is_preview else ''),
                     protocol='m3u8_native',
                 ))
-        # getinfo carries no cover field; the qqvideo_ori image service
-        # serves a per-video cover keyed by vid.
-        thumbnail = f'https://puui.qpic.cn/qqvideo_ori/0/{vid}_496_280/0'
-        return ParsedVideo(video_id=vid, title=title, thumbnail=thumbnail,
+        # getinfo carries no cover field, and the puui.qpic.cn cover
+        # patterns only return a 120x120 placeholder image, so leave the
+        # thumbnail empty rather than showing a fake cover.
+        return ParsedVideo(video_id=vid, title=title,
                            duration=duration, formats=formats)
