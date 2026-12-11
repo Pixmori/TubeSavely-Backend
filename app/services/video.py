@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.services.video_runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, youtube_proxy_candidates, mark_youtube_proxy_bad, mark_youtube_proxy_good, initialize_youtube_guest
 from app.services.youtube_pot import apply_youtube_pot_options
 from app.services.video_urls import extract_url, platform_of
-from app.services import short_video, short_video_dtk
+from app.services import bilibili, short_video, short_video_dtk
 from app.models.video import Video
 from app.schemas.video import VideoCreate, VideoBase, VideoFormatBase
 from app.models.user import User
@@ -122,6 +122,11 @@ async def dispatch(url: str):
                     logger.info('Short video fallback via DTK succeeded for %s', platform)
                     return fallback
                 raise error from None
+        if bilibili.is_bilibili_url(url):
+            try:
+                return await bilibili.parse(url)
+            except VideoParseError as error:
+                logger.warning('Bilibili parse failed (%s); falling back to yt-dlp', error.reason)
         data = await yt_dlp_parse(url)
         if data is None:
             data = openapi_parse(url)
