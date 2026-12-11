@@ -352,11 +352,8 @@ class DownloadRouteTests(unittest.TestCase):
             script_load=AsyncMock(return_value='sha'),
             get=AsyncMock(return_value=None),
         )
-        async def fake_identifier(request):
-            return '127.0.0.1'
         with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
-             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'), \
-             patch.object(video_endpoint.FastAPILimiter, 'identifier', fake_identifier):
+             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'):
             with TestClient(app) as client:
                 response = client.post('/videos/download', json={'url': URL, 'format_id': 'play'})
         self.assertEqual(response.status_code, 404)
@@ -384,17 +381,15 @@ class DownloadRouteTests(unittest.TestCase):
             set=AsyncMock(),
         )
         parsed = VideoBase(url=URL, title='ok', duration='9', video_id='123', platform='tiktok', formats=[])
-        async def fake_identifier(request):
-            return '127.0.0.1'
         with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
              patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'), \
-             patch.object(video_endpoint.FastAPILimiter, 'identifier', fake_identifier), \
              patch.object(video_endpoint, 'extract', new=AsyncMock(return_value=parsed)):
-            with TestClient(app) as client:
-                response = client.get('/api/v1/videos/parse', params={'url': URL})
+            with TestClient(app, client=('198.51.100.25', 5000)) as client:
+                response = client.get('/api/v1/videos/parse', params={'url': URL}, headers={'X-Forwarded-For': '192.0.2.2'})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['data']['title'], 'ok')
         fake_redis.evalsha.assert_awaited_once()
+        self.assertIn(':client:198.51.100.25:GET:', fake_redis.evalsha.await_args.args[2])
         fake_redis.set.assert_awaited_once()
 
     def test_guest_parse_caches_formats_for_guest_download(self):
@@ -424,9 +419,6 @@ class DownloadRouteTests(unittest.TestCase):
             formats=[{'format_id': 'play', 'ext': 'mp4', 'url': 'https://media.example/guest.mp4'}],
         )
 
-        async def fake_identifier(request):
-            return '127.0.0.1'
-
         async def fake_chunks():
             yield b'mp4data'
 
@@ -440,7 +432,6 @@ class DownloadRouteTests(unittest.TestCase):
 
         with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
              patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'), \
-             patch.object(video_endpoint.FastAPILimiter, 'identifier', fake_identifier), \
              patch.object(video_endpoint, 'extract', new=AsyncMock(return_value=parsed)), \
              patch.object(download, 'public_media_url', new=AsyncMock()), \
              patch.object(download.requests, 'AsyncSession', return_value=fake_session):

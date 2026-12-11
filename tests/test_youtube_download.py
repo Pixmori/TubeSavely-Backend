@@ -200,12 +200,12 @@ class YouTubeStreamingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(b'ftyp', data)
         self.assertFalse(paths[0].parent.exists())
 
-    def test_guest_slot_key_ignores_spoofed_leftmost_forwarded_for(self):
+    def test_guest_slot_key_uses_the_asgi_client_address(self):
         proxied_req = SimpleNamespace(
             client=SimpleNamespace(host='127.0.0.1'),
             headers={'x-forwarded-for': '1.2.3.4, 198.51.100.25'},
         )
-        self.assertEqual(youtube._guest_slot_key(proxied_req), 'guest:198.51.100.25')
+        self.assertEqual(youtube._guest_slot_key(proxied_req), 'guest:127.0.0.1')
 
         direct_req = SimpleNamespace(
             client=SimpleNamespace(host='93.184.216.34'),
@@ -225,8 +225,7 @@ class YouTubeStreamingTests(unittest.IsolatedAsyncioTestCase):
             return path
 
         req = SimpleNamespace(
-            client=SimpleNamespace(host='127.0.0.1'),
-            headers={'x-forwarded-for': '198.51.100.77'},
+            client=SimpleNamespace(host='198.51.100.77'),
             is_disconnected=AsyncMock(return_value=False),
         )
         try:

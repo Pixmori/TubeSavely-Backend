@@ -206,18 +206,6 @@ def _valid_ip(candidate: str | None) -> str | None:
 
 def _guest_slot_key(request) -> str:
     client_host = _valid_ip(getattr(getattr(request, 'client', None), 'host', None))
-    if client_host and ipaddress.ip_address(client_host).is_global:
-        return f'guest:{client_host}'
-    headers = getattr(request, 'headers', None)
-    if headers:
-        for header_name in ('x-vercel-forwarded-for', 'x-forwarded-for'):
-            raw = headers.get(header_name)
-            if raw:
-                # Use the rightmost proxy-appended address rather than the spoofable leftmost entry.
-                for part in reversed(raw.split(',')):
-                    ip = _valid_ip(part)
-                    if ip:
-                        return f'guest:{ip}'
     return f"guest:{client_host or 'unknown'}"
 
 

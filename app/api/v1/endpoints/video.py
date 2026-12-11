@@ -33,12 +33,11 @@ class _SafeRateLimiter(RateLimiter):
     async def __call__(self, request: Request, response: Response):
         if FastAPILimiter.redis is None:
             raise HTTPException(status_code=503, detail="Rate limiting service is unavailable")
-        identifier = self.identifier or FastAPILimiter.identifier
         callback = self.callback or FastAPILimiter.http_callback
-        rate_key = await identifier(request)
+        client_host = request.client.host if request.client else 'unknown'
         route = request.scope.get("route")
         route_path = getattr(route, "path", request.scope.get("path", ""))
-        key = f"{FastAPILimiter.prefix}:{rate_key}:{request.method}:{route_path}"
+        key = f"{FastAPILimiter.prefix}:client:{client_host}:{request.method}:{route_path}"
         try:
             pexpire = await self._check(key)
         except pyredis.exceptions.NoScriptError:
