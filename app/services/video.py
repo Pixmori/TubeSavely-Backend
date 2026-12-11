@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.services.video_runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, youtube_proxy_candidates, mark_youtube_proxy_bad, mark_youtube_proxy_good, initialize_youtube_guest
 from app.services.youtube_pot import apply_youtube_pot_options
 from app.services.video_urls import extract_url, platform_of
-from app.services import bilibili, short_video, short_video_dtk
+from app.services import bilibili, short_video, short_video_dtk, tencent, xiaohongshu
 from app.models.video import Video
 from app.schemas.video import VideoCreate, VideoBase, VideoFormatBase
 from app.models.user import User
@@ -127,6 +127,16 @@ async def dispatch(url: str):
                 return await bilibili.parse(url)
             except VideoParseError as error:
                 logger.warning('Bilibili parse failed (%s); falling back to yt-dlp', error.reason)
+        if tencent.is_tencent_url(url):
+            try:
+                return await tencent.parse(url)
+            except VideoParseError as error:
+                logger.warning('Tencent parse failed (%s); falling back to yt-dlp', error.reason)
+        if xiaohongshu.is_xiaohongshu_url(url):
+            try:
+                return await xiaohongshu.parse(url)
+            except VideoParseError as error:
+                logger.warning('Xiaohongshu parse failed (%s); falling back to yt-dlp', error.reason)
         data = await yt_dlp_parse(url)
         if data is None:
             data = openapi_parse(url)
