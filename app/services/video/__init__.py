@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.services.video.runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, youtube_proxy_candidates, mark_youtube_proxy_bad, mark_youtube_proxy_good, initialize_youtube_guest
 from app.services.video.platforms.youtube.pot import apply_youtube_pot_options
 from app.services.video.urls import extract_url, platform_of
-from app.services.video.platforms import bilibili, tencent, xiaohongshu
+from app.services.video.platforms import bilibili, kuaishou, tencent, xiaohongshu
 from app.services.video.platforms.douyin_tiktok import dtk as douyin_tiktok_dtk, extractor as douyin_tiktok
 from app.models.video import Video
 from app.schemas.video import VideoCreate, VideoBase, VideoFormatBase
@@ -133,6 +133,11 @@ async def dispatch(url: str):
                     return await parser(url)
                 except VideoParseError as error:
                     logger.warning('%s parse failed (%s); falling back to yt-dlp', name, error.reason)
+        if kuaishou.is_kuaishou_url(url):
+            try:
+                return await kuaishou.parse(url)
+            except VideoParseError as error:
+                logger.warning('Kuaishou parse failed (%s); falling back to yt-dlp', error.reason)
         data = await yt_dlp_parse(url)
         if data is None:
             data = openapi_parse(url)
