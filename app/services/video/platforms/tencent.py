@@ -30,6 +30,9 @@ class TencentParser(PlatformParser):
     name = 'tencent'
     hosts = frozenset({'v.qq.com', 'm.v.qq.com'})
     referer = 'https://v.qq.com/'
+    # yt-dlp parses v.qq.com but returns a placeholder title, zero duration
+    # and no thumbnail, so this parser must run first.
+    prefer_custom = True
 
     async def _getinfo(self, client: httpx.AsyncClient, vid: str, defn: str) -> dict | None:
         resp = await client.get('https://vv.video.qq.com/getinfo', params={
@@ -58,9 +61,11 @@ class TencentParser(PlatformParser):
                     continue
                 vi = vi_list[0]
                 title = title or vi.get('ti', '')
-                duration = duration or int(vi.get('td') or 0)
+                # td is a float string for some definitions ('15141.1').
+                duration = duration or int(float(vi.get('td') or 0))
                 ui_list = ((vi.get('ul') or {}).get('ui')) or []
-                if vi.get('drm') or not ui_list:
+                # drm is the string '0'/'1'; '0' is truthy, compare exactly.
+                if str(vi.get('drm')) == '1' or not ui_list:
                     continue
                 ui = ui_list[0]
                 playlist = (ui.get('hls') or {}).get('pt')
@@ -84,4 +89,8 @@ class TencentParser(PlatformParser):
                     note=fi.get('resolution') or actual,
                     protocol='m3u8_native',
                 ))
-        return ParsedVideo(video_id=vid, title=title, duration=duration, formats=formats)
+        # getinfo carries no cover field; the qqvideo_ori image service
+        # serves a per-video cover keyed by vid.
+        thumbnail = f'https://puui.qpic.cn/qqvideo_ori/0/{vid}_496_280/0'
+        return ParsedVideo(video_id=vid, title=title, thumbnail=thumbnail,
+                           duration=duration, formats=formats)

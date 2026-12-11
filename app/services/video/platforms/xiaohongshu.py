@@ -100,6 +100,11 @@ class XiaohongshuParser(PlatformParser):
             found = re.search(r'"displayTitle"\s*:\s*"([^"]+)"', page)
             title = html.unescape(found.group(1)) if found else ''
         images = note.get('imageList') or [{}]
+        thumbnail = images[0].get('urlDefault') or images[0].get('url') or ''
+        if not thumbnail:
+            # SSR state sometimes lacks the note; og:image still has the cover.
+            found = re.search(r'property="og:image"\s+content="([^"]+)"', page)
+            thumbnail = html.unescape(found.group(1)) if found else ''
         note_id = note.get('noteId') or next(
             (m.group(1) for m in map(_NOTE_ID.search, (final_url, url)) if m), '')
         duration = ((note.get('video') or {}).get('capa') or {}).get('duration') or 0
@@ -107,7 +112,7 @@ class XiaohongshuParser(PlatformParser):
         return ParsedVideo(
             video_id=note_id,
             title=title,
-            thumbnail=images[0].get('urlDefault') or images[0].get('url') or '',
+            thumbnail=thumbnail,
             duration=duration,
             author=(note.get('user') or {}).get('nickname') or '',
             like_count=int(liked) if liked.isdigit() else 0,

@@ -95,6 +95,9 @@ class PlatformParser:
     referer: str = ''
     timeout: float = 15
     domestic: bool = False
+    #: Run before yt-dlp instead of after it. For platforms where yt-dlp
+    #: "succeeds" but with placeholder metadata (no real title/thumbnail).
+    prefer_custom: bool = False
 
     def matches(self, url: str) -> bool:
         return (urlsplit(url).hostname or '').lower() in self.hosts

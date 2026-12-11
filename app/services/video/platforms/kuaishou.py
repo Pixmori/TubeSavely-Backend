@@ -96,7 +96,7 @@ class KuaishouParser(PlatformParser):
         return ParsedVideo(
             video_id=str(photo.get('id') or ''),
             title=photo.get('caption') or '',
-            thumbnail=photo.get('coverUrl') or '',
+            thumbnail=((photo.get('coverUrls') or photo.get('webpCoverUrls') or [{}])[0].get('url') or ''),
             duration=int((photo.get('duration') or 0) / 1000),
             author=photo.get('userName') or '',
             view_count=int(photo.get('viewCount') or 0) if str(photo.get('viewCount') or '').isdigit() else 0,

@@ -123,7 +123,19 @@ async def dispatch(url: str):
                     logger.info('Douyin/TikTok fallback via DTK succeeded for %s', platform)
                     return fallback
                 raise error from None
-        # 1. yt-dlp first
+        # 0. Parsers that must beat yt-dlp (it returns placeholder metadata
+        # for their platforms) run first; yt-dlp remains the fallback.
+        parser = find_parser(url)
+        custom_error = None
+        if parser and parser.prefer_custom:
+            try:
+                return await run_parser(parser, url)
+            except VideoParseError as error:
+                custom_error = error
+                logger.info('custom parser %s failed (%s); trying yt-dlp',
+                            parser.name, error.reason)
+
+        # 1. yt-dlp
         ytdlp_error = None
         try:
             data = await yt_dlp_parse(url)
@@ -133,9 +145,7 @@ async def dispatch(url: str):
             return data
 
         # 2. Unified custom platform parsers (platforms/)
-        parser = find_parser(url)
-        custom_error = None
-        if parser:
+        if parser and not parser.prefer_custom:
             logger.info('yt-dlp failed for %s (%s); trying custom parser', parser.name,
                         ytdlp_error.reason if ytdlp_error else 'no result')
             try:
