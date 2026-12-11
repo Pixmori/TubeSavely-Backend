@@ -64,9 +64,13 @@ class TencentParser(PlatformParser):
                 # td is a float string for some definitions ('15141.1').
                 duration = duration or int(float(vi.get('td') or 0))
                 ui_list = ((vi.get('ul') or {}).get('ui')) or []
-                # drm is the string '0'/'1'; '0' is truthy, compare exactly.
-                if str(vi.get('drm')) == '1' or not ui_list:
+                if not ui_list:
                     continue
+                # drm is the string '0'/'1'. DRM/VIP content still exposes
+                # preview streams (hls.et seconds); keep them, labelled,
+                # rather than falling back to yt-dlp's placeholder metadata
+                # for the same previews.
+                is_preview = str(vi.get('drm')) == '1'
                 ui = ui_list[0]
                 playlist = (ui.get('hls') or {}).get('pt')
                 if not playlist or not ui.get('url'):
@@ -86,7 +90,7 @@ class TencentParser(PlatformParser):
                     height=fi.get('height'),
                     width=fi.get('width'),
                     filesize=fi.get('fs'),
-                    note=fi.get('resolution') or actual,
+                    note=(fi.get('resolution') or actual) + (' 试看' if is_preview else ''),
                     protocol='m3u8_native',
                 ))
         # getinfo carries no cover field; the qqvideo_ori image service
