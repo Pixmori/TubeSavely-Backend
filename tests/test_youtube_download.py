@@ -7,10 +7,10 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
-from app.services import youtube_download as youtube
-from app.services import video_download
+from app.services.video.platforms.youtube import download as youtube
+from app.services.video import download as video_download
 from app.schemas.video import VideoBase
-from app.services.video_runtime import initialize_youtube_guest
+from app.services.video.runtime import initialize_youtube_guest
 
 URL = 'https://www.youtube.com/watch?v=XqJMIE6_9gY&t=332s'
 

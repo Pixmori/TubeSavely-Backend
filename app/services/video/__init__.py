@@ -9,16 +9,17 @@ import logging
 import httpx
 from app.vendor import yt_dlp
 from app.core.config import settings
-from app.services.video_runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, youtube_proxy_candidates, mark_youtube_proxy_bad, mark_youtube_proxy_good, initialize_youtube_guest
-from app.services.youtube_pot import apply_youtube_pot_options
-from app.services.video_urls import extract_url, platform_of
-from app.services import bilibili, short_video, short_video_dtk, tencent, xiaohongshu
+from app.services.video.runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, youtube_proxy_candidates, mark_youtube_proxy_bad, mark_youtube_proxy_good, initialize_youtube_guest
+from app.services.video.platforms.youtube.pot import apply_youtube_pot_options
+from app.services.video.urls import extract_url, platform_of
+from app.services.video.platforms import bilibili, tencent, xiaohongshu
+from app.services.video.platforms.douyin_tiktok import dtk as douyin_tiktok_dtk, extractor as douyin_tiktok
 from app.models.video import Video
 from app.schemas.video import VideoCreate, VideoBase, VideoFormatBase
 from app.models.user import User
 from app.vendor.yt_dlp.extractor.extend import parse_video_share_url
 import requests
-from app.services.video_transaction import complete_video_transaction
+from app.services.video.transaction import complete_video_transaction
 from app.services.credit import InsufficientCreditsError
 import os
 
@@ -105,9 +106,9 @@ async def dispatch(url: str):
         platform = platform_of(url)
         if platform:
             try:
-                return await short_video.parse(url)
+                return await douyin_tiktok.parse(url)
             except VideoParseError as error:
-                logger.warning('Short video extraction failed: %s', error.reason)
+                logger.warning('Douyin/TikTok extraction failed: %s', error.reason)
                 if error.code != 503:
                     raise
                 if not error.reason.endswith('cookies_invalid'):
@@ -117,26 +118,21 @@ async def dispatch(url: str):
                             return result
                     except VideoParseError:
                         pass
-                fallback = await short_video_dtk.parse(url, platform=platform)
+                fallback = await douyin_tiktok_dtk.parse(url, platform=platform)
                 if fallback:
-                    logger.info('Short video fallback via DTK succeeded for %s', platform)
+                    logger.info('Douyin/TikTok fallback via DTK succeeded for %s', platform)
                     return fallback
                 raise error from None
-        if bilibili.is_bilibili_url(url):
-            try:
-                return await bilibili.parse(url)
-            except VideoParseError as error:
-                logger.warning('Bilibili parse failed (%s); falling back to yt-dlp', error.reason)
-        if tencent.is_tencent_url(url):
-            try:
-                return await tencent.parse(url)
-            except VideoParseError as error:
-                logger.warning('Tencent parse failed (%s); falling back to yt-dlp', error.reason)
-        if xiaohongshu.is_xiaohongshu_url(url):
-            try:
-                return await xiaohongshu.parse(url)
-            except VideoParseError as error:
-                logger.warning('Xiaohongshu parse failed (%s); falling back to yt-dlp', error.reason)
+        for name, matcher, parser in (
+            ('Bilibili', bilibili.is_bilibili_url, bilibili.parse),
+            ('Tencent', tencent.is_tencent_url, tencent.parse),
+            ('Xiaohongshu', xiaohongshu.is_xiaohongshu_url, xiaohongshu.parse),
+        ):
+            if matcher(url):
+                try:
+                    return await parser(url)
+                except VideoParseError as error:
+                    logger.warning('%s parse failed (%s); falling back to yt-dlp', name, error.reason)
         data = await yt_dlp_parse(url)
         if data is None:
             data = openapi_parse(url)
@@ -204,8 +200,8 @@ async def _yt_dlp_parse(url: str, cookie_override=None, proxy_override=None):
             if pot_enabled:
                 logger.info('YouTube bgutil HTTP PO token provider is configured')
         if platform:
-            ydl_opts['proxy'] = short_video.platform_proxy(platform) or ''
-            ydl_opts['http_headers'] = {'User-Agent': short_video.USER_AGENT}
+            ydl_opts['proxy'] = douyin_tiktok.platform_proxy(platform) or ''
+            ydl_opts['http_headers'] = {'User-Agent': douyin_tiktok.USER_AGENT}
 
         # 如果存在对应的cookies文件，添加到配置中
         if cookies_file:
@@ -216,7 +212,7 @@ async def _yt_dlp_parse(url: str, cookie_override=None, proxy_override=None):
                 initialize_youtube_guest(ydl)
             used_direct_connection = not bool(ydl_opts.get('proxy'))
             if platform:
-                for cookie in short_video.load_cookies(platform):
+                for cookie in douyin_tiktok.load_cookies(platform):
                     ydl.cookiejar.set_cookie(cookie)
             try:
                 try:
@@ -298,14 +294,14 @@ async def _yt_dlp_parse(url: str, cookie_override=None, proxy_override=None):
                     }
                 else:
                     if platform:
-                        raise short_video.failure(platform, 'upstream_changed')
+                        raise douyin_tiktok.failure(platform, 'upstream_changed')
                     logger.info('yt_dlp parse no formats found, trying extend parse')
                     return await yt_dlp_extend_parse(url)
             except Exception as e:
                 if platform:
                     if isinstance(e, VideoParseError):
                         raise
-                    raise short_video.failure(platform, 'risk_control') from None
+                    raise douyin_tiktok.failure(platform, 'risk_control') from None
                 if is_youtube_url(url):
                     error = extraction_error(e)
                     logger.warning('YouTube extraction failed: %s', error.reason)
@@ -324,7 +320,7 @@ async def _yt_dlp_parse(url: str, cookie_override=None, proxy_override=None):
                 fallback = await parse_video_service_extract(url)
                 if fallback:
                     return fallback
-            raise short_video.failure(platform_of(url), 'upstream_changed') from None
+            raise douyin_tiktok.failure(platform_of(url), 'upstream_changed') from None
         if is_youtube_url(url):
             if isinstance(e, FileNotFoundError):
                 raise VideoParseError('video_runtime_missing', '服务器的视频解析运行环境不可用，请管理员检查 Deno 构建配置。') from None
@@ -340,7 +336,7 @@ async def yt_dlp_extend_parse(url: str):
     try:
         video_url = extract_url(url)
         if platform_of(video_url):
-            return await short_video.parse(video_url)
+            return await douyin_tiktok.parse(video_url)
         video_info = await parse_video_share_url(share_url=video_url)
         if hasattr(video_info, 'video_url') and video_info.video_url:
             formats = [{
@@ -601,7 +597,7 @@ def delete(id: int, current_user: User, db: Session = None) -> bool:
 def _get_cookies_file(url: str) -> str:
     """根据URL获取对应平台的cookies文件路径"""
     # 获取当前文件的绝对路径
-    current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    current_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
     if "youtube.com" in url or "youtu.be" in url:
         cookie_path = os.path.join(current_dir, "cookies", "youtube.txt")

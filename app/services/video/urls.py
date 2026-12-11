@@ -3,7 +3,7 @@
 import re
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
-from app.services.video_runtime import VideoParseError
+from app.services.video.runtime import VideoParseError
 
 HOSTS = {
     'douyin': frozenset({'douyin.com', 'www.douyin.com', 'v.douyin.com', 'iesdouyin.com', 'www.iesdouyin.com'}),

@@ -11,9 +11,9 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.core.config import settings
-from app.services import short_video
-from app.services.video_runtime import VideoParseError
-from app.services.video_urls import content_id, platform_of
+from app.services.video.platforms.douyin_tiktok import extractor as short_video
+from app.services.video.runtime import VideoParseError
+from app.services.video.urls import content_id, platform_of
 
 logger = logging.getLogger(__name__)
 

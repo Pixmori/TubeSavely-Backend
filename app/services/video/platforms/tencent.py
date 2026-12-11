@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.schemas.video import VideoFormatBase
-from app.services.video_runtime import VideoParseError
+from app.services.video.runtime import VideoParseError
 
 logger = logging.getLogger(__name__)
 

@@ -17,8 +17,8 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlsplit
 from curl_cffi import requests
 
 from app.core.config import settings
-from app.services.video_runtime import VideoParseError, youtube_cookie_file
-from app.services.video_urls import content_id, platform_of, validate_platform_url
+from app.services.video.runtime import VideoParseError, youtube_cookie_file
+from app.services.video.urls import content_id, platform_of, validate_platform_url
 from app.vendor.short_video_signing.abogus import ABogus, browser_info_from_screen
 from app.vendor.short_video_signing import tiktok_sign, websign
 

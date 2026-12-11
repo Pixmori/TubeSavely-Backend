@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
-from app.services import youtube_pot
+from app.services.video.platforms.youtube import pot as youtube_pot
 from app.vendor.yt_dlp.extractor.youtube.pot._registry import _pot_providers
 from app.vendor.yt_dlp.extractor.youtube.pot.provider import (
     PoTokenContext,

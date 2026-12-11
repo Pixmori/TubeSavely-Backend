@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services import video
-from app.services import video_runtime
+from app.services.video import runtime as video_runtime
 from app.api.v1.endpoints import video as video_endpoint
 from app.vendor.yt_dlp.utils import DownloadError
 
@@ -18,7 +18,7 @@ class RuntimeTests(unittest.TestCase):
             bundled.parent.mkdir(parents=True)
             bundled.write_text('#!/bin/sh\n')
             bundled.chmod(0o755)
-            with patch.object(video_runtime, '__file__', str(app / 'services' / 'video_runtime.py')):
+            with patch.object(video_runtime, '__file__', str(app / 'services' / 'video' / 'runtime.py')):
                 with patch.object(video_runtime, 'find_deno_bin', side_effect=FileNotFoundError('/build/bin/deno')):
                     self.assertEqual(video_runtime.javascript_runtimes()['deno']['path'], str(bundled.resolve()))
 

@@ -8,9 +8,10 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from curl_cffi.requests import Cookies
 
-from app.services import short_video as sv, short_video_dtk as dtk, video
-from app.services.video_runtime import VideoParseError
-from app.services.video_urls import content_id, extract_url, platform_of
+from app.services import video
+from app.services.video.platforms.douyin_tiktok import dtk, extractor as sv
+from app.services.video.runtime import VideoParseError
+from app.services.video.urls import content_id, extract_url, platform_of
 from app.vendor.short_video_signing import sm3, tiktok_sign, websign
 
 ID = '1234567890123456789'

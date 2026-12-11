@@ -12,8 +12,8 @@ from app.models.user import User
 from app.models.video import Video
 from app.models.credit import Credit
 from app.schemas.video import VideoBase
-from app.services import video_download as download
-from app.services.video_transaction import complete_video_transaction
+from app.services.video import download as download
+from app.services.video.transaction import complete_video_transaction
 from app.services.video import delete as delete_video_history
 from app.services.credit import InsufficientCreditsError
 from app.api.v1.endpoints.video import router

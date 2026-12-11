@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.services.short_video import USER_AGENT
+from app.services.video.platforms.douyin_tiktok import USER_AGENT
 from app.vendor.short_video_signing.websign import UIFID_COOKIE_NAMES
 
 

@@ -23,10 +23,10 @@ from starlette.responses import StreamingResponse
 
 from app.core.config import settings
 from app.models.video import Video
-from app.services.short_video import USER_AGENT, platform_proxy
-from app.services.video_urls import extract_url, platform_of
-from app.services.video_runtime import VideoParseError, is_youtube_url
-from app.services import youtube_download
+from app.services.video.platforms.douyin_tiktok import USER_AGENT, platform_proxy
+from app.services.video.urls import extract_url, platform_of
+from app.services.video.runtime import VideoParseError, is_youtube_url
+from app.services.video.platforms.youtube import download as youtube_download
 
 
 def _normalized_url(original_url: str) -> str:

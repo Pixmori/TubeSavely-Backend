@@ -18,10 +18,10 @@ from app.services.video import (
     delete,
     test_proxy_connection
 )
-from app.services.video_runtime import VideoParseError
+from app.services.video.runtime import VideoParseError
 from app.services.credit import InsufficientCreditsError
 from app.schemas.download import VideoDownloadRequest
-from app.services import video_download
+from app.services.video import download as video_download
 
 router = APIRouter()
 logger = logging.getLogger(__name__)

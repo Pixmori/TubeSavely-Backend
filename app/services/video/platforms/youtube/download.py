@@ -17,12 +17,12 @@ from starlette.responses import StreamingResponse
 
 from app.core.config import settings
 from app.vendor import yt_dlp
-from app.services.video_runtime import (
+from app.services.video.runtime import (
     ExtractorLogger, VideoParseError, extraction_error,
     javascript_runtimes, youtube_cookie_file, youtube_proxy, youtube_proxy_candidates,
     mark_youtube_proxy_bad, mark_youtube_proxy_good, initialize_youtube_guest,
 )
-from app.services.youtube_pot import apply_youtube_pot_options
+from app.services.video.platforms.youtube.pot import apply_youtube_pot_options
 
 logger = logging.getLogger(__name__)
 

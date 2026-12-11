@@ -115,7 +115,7 @@ def initialize_youtube_guest(downloader) -> bool:
 
 def javascript_runtimes():
     executable = 'deno.exe' if os.name == 'nt' else 'deno'
-    bundled = Path(__file__).resolve().parents[1] / 'runtime_bin' / executable
+    bundled = Path(__file__).resolve().parents[2] / 'runtime_bin' / executable
     candidates = [str(bundled), shutil.which('deno')]
     try:
         candidates.append(str(find_deno_bin()))
