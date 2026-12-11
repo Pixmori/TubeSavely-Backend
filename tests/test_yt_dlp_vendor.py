@@ -30,9 +30,12 @@ class VendoredYtDlpTests(unittest.TestCase):
                     self.assertTrue(type(instance).__module__.startswith('app.vendor.yt_dlp.'))
         self.assertNotIn('yt_dlp', sys.modules)
 
-    def test_custom_extension_still_imports(self):
-        from app.vendor.yt_dlp.extractor.extend import parse_video_share_url
+    def test_vendored_yt_dlp_has_no_legacy_extend_dir(self):
+        from pathlib import Path
+        from parse_video_py import parse_video_share_url
+
         self.assertTrue(callable(parse_video_share_url))
+        self.assertFalse((Path(yt_dlp.__file__).parent / 'extractor' / 'extend').exists())
 
     def test_youtube_deno_and_local_ejs_scripts(self):
         with yt_dlp.YoutubeDL({'quiet': True, 'cachedir': False}) as ydl:

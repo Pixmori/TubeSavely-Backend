@@ -44,6 +44,7 @@ websockets==15.0
 yt-dlp-ejs==0.8.0
 deno==2.9.5
 
-# Browser-compatible HTTP transport for Douyin/TikTok
+# Browser-compatible HTTP transport and fallback parsers
 curl_cffi==0.17.0
 imageio-ffmpeg==0.6.0
+parse-video-py @ https://github.com/wujunwei928/parse-video-py/archive/f22d7eb6c18c8b475fff063d00ab07c3f0fed8dd.tar.gz

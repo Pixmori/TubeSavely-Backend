@@ -331,13 +331,15 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(inner.get.call_args_list[0].args[0], 'http://101.132.195.154:18080/video/share/url/parse')
         self.assertEqual(inner.get.call_args_list[1].args[0], 'http://85.239.232.65:18080/video/share/url/parse')
 
-    async def test_extend_parse_falls_back_to_parse_video_service(self):
+    async def test_dispatch_falls_back_from_legacy_to_parse_video_service(self):
         from app.services import video as video_service
 
         fallback_data = {'title': 'fallback', 'formats': [{'url': 'https://cdn.example/fb.mp4', 'format_id': 'default'}]}
-        with patch.object(video_service, 'parse_video_share_url', new=AsyncMock(side_effect=KeyError('videoInfoRes'))), \
+        with patch.object(video_service, '_ensure_public_video_url'), \
+             patch.object(video_service, 'yt_dlp_parse', new=AsyncMock(return_value=None)), \
+             patch.object(video_service, 'parse_video_share_url', new=AsyncMock(side_effect=KeyError('videoInfoRes'))), \
              patch.object(video_service, 'parse_video_service_extract', new=AsyncMock(return_value=fallback_data)) as fb:
-            result = await video_service.yt_dlp_extend_parse('https://v.ixigua.com/6vhVeEN/')
+            result = await video_service.dispatch('https://v.ixigua.com/6vhVeEN/')
         self.assertEqual(result, fallback_data)
         fb.assert_awaited_once()
 

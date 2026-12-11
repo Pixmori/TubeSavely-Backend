@@ -9,12 +9,12 @@
 English | [简体中文](./README.zh-CN.md)
 
 [![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?logo=python)](https://python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
-[![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.08.19-red?logo=youtube)](https://github.com/yt-dlp/yt-dlp)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
+[![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.11.23-red?logo=youtube)](https://github.com/yt-dlp/yt-dlp)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-4169E1?logo=postgresql)](https://www.postgresql.org/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0+-4479A1?logo=mysql)](https://mysql.com/)
 [![Redis](https://img.shields.io/badge/Redis-6.x%2B-DC382D?logo=redis)](https://redis.io/)
 [![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?logo=docker)](https://docker.com/)
-[![API Docs](https://img.shields.io/badge/Docs-Swagger-black?logo=swagger)](https://tube-savely-server.vercel.app/docs)
 [![Stars](https://img.shields.io/github/stars/Pixmori/TubeSavely-Server?style=social)](https://github.com/Pixmori/TubeSavely-Server)
 
 </div>
@@ -27,94 +27,79 @@ English | [简体中文](./README.zh-CN.md)
 
 ## 🌐 TubeSavely Ecosystem
 
-TubeSavely consists of three projects for parsing and downloading media across platforms.
-
-| Project | Stack | Role | Repository | Demo or downloads |
+| Project | Stack | Role | Repository | Links |
 | :--- | :--- | :--- | :--- | :--- |
-| **TubeSavely** | Flutter 3 + Dart | iOS / Android / Windows / macOS / Linux native client with desktop conversion and compression | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely-02569B?logo=flutter)](https://github.com/Pixmori/TubeSavely) | [Releases](https://github.com/Pixmori/TubeSavely/releases) |
+| **TubeSavely** | Flutter 3 + Dart | iOS / Android / Windows / macOS / Linux client with desktop conversion & compression | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely-02569B?logo=flutter)](https://github.com/Pixmori/TubeSavely) | [Releases](https://github.com/Pixmori/TubeSavely/releases) |
 | **TubeSavely-Web** | Vue 3 + TypeScript + Vite | Responsive web client for parsing, format selection, and downloads | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Web-4FC08D?logo=vuedotjs)](https://github.com/Pixmori/TubeSavely-Vue) | [Official website](https://tubesavely.com) |
-| **TubeSavely-Backend** (this repository) | Python 3 + FastAPI + yt-dlp | Media extraction, task queue, media processing, and download API | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Backend-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | [Swagger API docs](https://tube-savely-server.vercel.app/docs) |
+| **TubeSavely-Backend** (this repository) | Python 3 + FastAPI + yt-dlp | Multi-platform media extraction, download proxy, and user/API backend | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Backend-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | — |
 
 ---
 
 ## ✨ Features
 
-- ⚡ **Video parsing**. Uses vendored yt-dlp and the Deno JavaScript runtime to support over 1,800 sites, including YouTube, Bilibili, and TikTok.
-- 🛡️ **Authentication**. Supports OAuth2 sign-in with Google, GitHub, WeChat, and Facebook, plus JWT authentication.
-- 🆓 **Free-use service model**. Media parsing and downloads are designed to work without credit deductions or paid subscriptions.
-- 🗂️ **Account-linked history**. Authenticated users can access their own parsing and download records.
-- 🔄 **Background tasks**. Supports media downloads, FFmpeg transcoding, compression, and delivery.
-- 🚦 **Rate limiting**. Uses Redis and fastapi-limiter with separate limits for anonymous requests, authenticated requests, and downloads.
+- ⚡ **Layered Video Parsing**: Uses vendored `yt-dlp` (`2026.11.23`) with Deno JS runtime first, automatically falling back to unified custom platform parsers (`app/services/video/platforms/`), `parse-video-py` (25+ domestic/short-video platforms), and optional remote APIs.
+- 🎬 **Dedicated Douyin / TikTok Pipeline**: Local extraction with `curl_cffi` TLS impersonation, `short_video_signing`, per-platform cookies/proxies, `yt-dlp` fallback, and multi-node DTK failover.
+- 🛡️ **Authentication & Limits**: JWT auth, OAuth2 sign-in (Google, GitHub, WeChat, Facebook), and Redis + `fastapi-limiter` rate limiting for guests, authenticated users, and downloads.
+- 🆓 **Free-Use Parsing & Streaming**: Parses and streams formats (including FFmpeg HLS/DASH remuxing and YouTube audio+video merging) without credit deductions.
+- 🗂️ **Account-Linked History**: Authenticated users can manage their own parsing and download records.
 
 ---
 
-## 🛠️ Technology Stack
+## 🛠️ Parser Architecture & Contributing
 
-- **Language** — Python 3.13
-- **Web framework** — FastAPI 0.115.8, Starlette, and Pydantic v2
-- **Data layer** — SQLAlchemy 2.0.38, Alembic migrations, and PyMySQL
-- **Database and cache** — MySQL 8.0+ and Redis (aioredis)
-- **Media extraction** — vendored yt-dlp 2026.08.19
-- **JavaScript challenges and runtime** — Deno 2.9.5 and yt-dlp-ejs 0.8.0
-- **Media processing** — FFmpeg and ffprobe
-- **Security and authentication** — python-jose (JWT) and Passlib (Argon2 and bcrypt)
-- **Containers and deployment** — Docker and Docker Compose
+### Parsing Fallback Chain
 
----
+For general URLs, `dispatch` in `app/services/video/__init__.py` executes in order:
 
-## 📦 Maintaining Vendored yt-dlp and Extensions
+1. **Vendored `yt-dlp`** (`app/vendor/yt_dlp`, kept clean for easy upstream upgrades)
+2. **Custom Platform Parsers** (`app/services/video/platforms/*.py`, e.g., `bilibili.py`, `tencent.py`, `xiaohongshu.py`)
+3. **`parse-video-py`** (25+ short-video / domestic platforms)
+4. **Optional Remote Fallbacks** (`PARSE_VIDEO_BASE_URL` sidecar → `EXTERNAL_PARSE_TOKEN` OpenAPI)
 
-The service uses yt-dlp **2026.08.19** from `app/vendor/yt_dlp`.
+> Douyin and TikTok use a dedicated pipeline (`app/services/video/platforms/douyin_tiktok/`) with cookie management, `yt-dlp`, and DTK failover.
 
-> Running `pip install -U yt-dlp` leaves the vendored extractor at its current version.
+### Adding a New Platform Parser (PR Guide)
 
-- **EJS and Deno**. YouTube extraction uses `yt-dlp-ejs==0.8.0` and Deno `2.9.5`, installed through `requirements.txt`. Local runs can use Deno on `PATH`. On Vercel, `scripts/prepare_runtime.py` copies Deno into `app/runtime_bin/` for the function bundle. The generated binary stays out of Git.
-- **Custom extractors**. When updating the vendored source, preserve `extractor/extend/` and project-specific extensions. Convert upstream imports to relative imports as needed.
-- **Cookies and proxies**
-  - If YouTube asks you to sign in, mount a Netscape-format cookie file at `cookies/youtube.txt` locally or in Docker. On Vercel, set the encrypted production variable `YOUTUBE_COOKIES_BASE64` and redeploy. See the [yt-dlp cookie export guide](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies).
-  - The service decodes `YOUTUBE_COOKIES_BASE64` into a temporary file with permissions set to 600, then deletes it after extraction, including on error. Cookie contents stay out of logs. TubeSavely login tokens do not carry YouTube sessions.
-  - Set `VIDEO_PROXY` to configure the extraction proxy. If a YouTube proxy connection times out, the service tries a direct connection. Authentication, private video, and network failures have distinct errors.
+All custom parsers follow the unified contract in `app/services/video/platforms/base.py` and `registry.py`. To add a platform, create a single file `app/services/video/platforms/<name>.py`:
 
-On macOS, encode the cookie file and copy it to the clipboard for the Vercel environment variable.
+```python
+from app.services.video.platforms.base import ParsedFormat, ParsedVideo, ParserError, PlatformParser
+from app.services.video.platforms.registry import register
 
-```bash
-base64 < youtube.txt | tr -d '\n' | pbcopy
+
+@register
+class ExampleParser(PlatformParser):
+    name = 'example'
+    hosts = frozenset({'example.com', 'www.example.com'})
+    referer = 'https://example.com/'
+
+    async def parse(self, url: str) -> ParsedVideo:
+        async with self.client() as client:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            ...
+        return ParsedVideo(
+            video_id='...',
+            title='...',
+            formats=[ParsedFormat(format_id='example-720p', url='https://...', height=720)],
+        )
 ```
 
-#### Douyin and TikTok Extraction
-
-- Accepts pasted share text, Douyin `video/POST_ID` and `jingxuan?modal_id=POST_ID` URLs, TikTok `@username/video/POST_ID` URLs, and short links from either platform. Short links follow up to five redirects and validate the platform domain at each step.
-- The extractor reads embedded post data first, then tries a signed details endpoint, with yt-dlp as a fallback. Dedicated extraction has a 40-second limit and shares cookies, the Chrome 131 request profile, and the proxy across the request.
-- Results include resolution, duration, a stable post ID, multiple bitrates, and alternate playback URLs. Unknown resolutions stay unset. TikTok prioritizes official playback URLs for equivalent quality. CDN URLs can expire or have regional and request-origin restrictions.
-- Mount Netscape-format files at `cookies/douyin.txt` and `cookies/tiktok.txt` for local or Docker runs. On Vercel, set the encrypted `DOUYIN_COOKIES_BASE64` and `TIKTOK_COOKIES_BASE64` variables using the same encoding as YouTube, then redeploy. Keep cookie files out of Git.
-- Both platforms inherit `VIDEO_PROXY` by default. Set `DOUYIN_PROXY` or `TIKTOK_PROXY` to override it. An empty value selects a direct connection. Each extraction session keeps the same network route.
-- For a local anonymous Douyin session, install `playwright`, run `playwright install chromium`, then run `python scripts/refresh_douyin_cookies.py`. The script opens a fresh browser session and saves cookies to the Git-ignored `cookies/douyin.txt` with permissions set to 600. For Vercel, encode the file, update `DOUYIN_COOKIES_BASE64`, and redeploy. If the platform requires manual verification, visit it normally and export cookies manually. Playwright is a local-only dependency.
-- Verification challenges, rejected signatures, network errors, and inaccessible posts have distinct messages. If an older cookie file lacks required session data, export it again. Photo albums return application code `422`. Full album downloads are pending.
-- The signing module comes from [Evil0ctal/Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/tree/d8f874cd5b647b0ca087a57b15a458c3864439fa/src/dtk/signing/native) at `d8f874c`. Its Apache-2.0 license and NOTICE are in `app/vendor/short_video_signing/`. The extraction design references [JoeanAmier/TikTokDownloader](https://github.com/JoeanAmier/TikTokDownloader/tree/473c90ff70c663cfb69310fff2b8d5192f200661/src/extract) without incorporating GPL source.
-
-#### Runtime and Extractor Checks
-```bash
-# Check the vendored version and runtime dependencies
-python -c "from app.vendor.yt_dlp.version import __version__; print(__version__)"
-deno --version
-ffmpeg -version
-
-# Run yt-dlp regression tests
-python -m unittest tests.test_yt_dlp_vendor -v
-```
+The framework automatically discovers the module and handles host matching, `VIDEO_PROXY` / headers, response shaping (HTTPS thumbnails, format sorting/deduplication, download headers), and uniform error translation (`ParserError`, network `503`, upstream `502`).
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Quick Start (Local)
 
-### 🛠️ Prerequisites
-- Python 3.11+ (3.13 recommended)
-- MySQL 8.0+
+### Prerequisites
+
+- Python 3.13+
+- PostgreSQL 15+ or MySQL 8.0+
 - Redis 6.0+
-- FFmpeg and ffprobe on `PATH`
-- Deno 2.9.5+
+- `ffmpeg` and `ffprobe` on `PATH` (optional if relying on `imageio-ffmpeg`)
+- Deno 2.9.5+ (installed via `requirements.txt` or on `PATH`)
 
-### 💻 Run Locally
+### Run Locally
 
 ```bash
 # 1. Clone the repository
@@ -138,121 +123,140 @@ alembic upgrade head
 python -m uvicorn app.main:app --host 127.0.0.1 --port 9527 --reload
 ```
 
-Once the server is running, you can access
-- Health check at `http://localhost:9527/api/v1/health`
-- Swagger UI at `http://localhost:9527/docs`
-- ReDoc at `http://localhost:9527/redoc`
-
----
-
-## ⚙️ Environment Variables
-
-Create `.env` in the project root, or `.env.production` for production.
-
-```ini
-# Core service settings
-DATABASE_URL=mysql+pymysql://user:password@localhost/tubesavely?charset=utf8mb4
-REDIS_URL=redis://localhost:6379/0
-SECRET_KEY=your-secret-key-at-least-32-chars
-API_V1_STR=/api/v1
-ACCESS_TOKEN_EXPIRE_MINUTES=43200
-
-# OAuth2 sign-in
-GOOGLE_CLIENT_ID=your-google-client-id
-GOOGLE_CLIENT_SECRET=your-google-client-secret
-GITHUB_CLIENT_ID=your-github-client-id
-GITHUB_CLIENT_SECRET=your-github-client-secret
-WECHAT_APP_ID=your-wechat-app-id
-WECHAT_APP_SECRET=your-wechat-app-secret
-
-# Payment providers
-ALIPAY_APP_ID=your-alipay-app-id
-ALIPAY_PRIVATE_KEY=your-alipay-private-key
-ALIPAY_PUBLIC_KEY=your-alipay-public-key
-WECHAT_PAY_APP_ID=your-wechat-pay-app-id
-WECHAT_PAY_MCH_ID=your-wechat-pay-mch-id
-WECHAT_PAY_KEY=your-wechat-pay-key
-PAYPAL_CLIENT_ID=your-paypal-client-id
-PAYPAL_CLIENT_SECRET=your-paypal-client-secret
-STRIPE_PUBLIC_KEY=your-stripe-public-key
-STRIPE_SECRET_KEY=your-stripe-secret-key
-AIRWALLEX_CLIENT_ID=your-airwallex-client-id
-AIRWALLEX_API_KEY=your-airwallex-api-key
-
-# Object storage (optional)
-MINIO_ENDPOINT=localhost:9000
-MINIO_ACCESS_KEY=minioadmin
-MINIO_SECRET_KEY=minioadmin
-MINIO_BUCKET_NAME=tubesavely
-```
+Once running:
+- Health check: `http://localhost:9527/api/v1/health`
+- Swagger UI: `http://localhost:9527/docs` (disabled automatically when `PRODUCTION=true`)
+- ReDoc: `http://localhost:9527/redoc`
 
 ---
 
 ## 🐳 Docker Deployment
 
+`docker-compose.yml` runs the `api` container alongside `bgutil-provider` (`brainicism/bgutil-ytdlp-pot-provider:2.0.2`) for YouTube PO Token generation. PostgreSQL and Redis are expected to be provided externally (managed DB/Redis or your host network).
+
+### 1. Prepare `.env.production`
+
 ```bash
-# 1. Build and start the container
-docker compose up -d --build api
+cp .env.example .env.production
+```
 
-# 2. Run database migrations inside the container
-docker compose exec api alembic upgrade head
+When `PRODUCTION=true` (set by default in `Dockerfile`), the app strictly requires:
+- `SECRET_KEY` (at least 32 characters)
+- `DATABASE_URL` (e.g. `postgresql+psycopg://...` or `mysql+pymysql://...`)
+- `REDIS_URL` (e.g. `redis://...` or `rediss://...`)
 
-# 3. Check status and logs
+### 2. Start Services
+
+The `Dockerfile` entrypoint runs `alembic upgrade head` automatically before starting `uvicorn` on port `9527`.
+
+```bash
+# Build and start api + bgutil-provider
+docker compose up -d --build
+
+# Check status and logs
 docker compose ps
 docker compose logs -f api
 ```
 
+### 3. Cookies & Proxies
+
+- **Cookies**: Mount Netscape-format cookie files into `./cookies/` (`youtube.txt`, `douyin.txt`, `tiktok.txt`), which is mounted to `/app/cookies` in `docker-compose.yml`. Alternatively, set `YOUTUBE_COOKIES_BASE64`, `DOUYIN_COOKIES_BASE64`, or `TIKTOK_COOKIES_BASE64`.
+  - For a local anonymous Douyin cookie file: install `playwright`, run `playwright install chromium`, and execute `python scripts/refresh_douyin_cookies.py`.
+- **Proxies**: Set `VIDEO_PROXY` as the default egress proxy. `YOUTUBE_PROXY`, `DOUYIN_PROXY`, and `TIKTOK_PROXY` inherit `VIDEO_PROXY` when unset, or use a direct connection when set to empty string.
+- **YouTube PO Token**: Configured automatically in `docker-compose.yml` via `YOUTUBE_POT_BASE_URL=http://bgutil-provider:4416`.
+
 ---
 
-## 📡 Core API Endpoints
+## ⚙️ Environment Variables
 
-| Module | Method | Endpoint | Description |
-| :--- | :--- | :--- | :--- |
-| **Authentication** | `POST` | `/api/v1/auth/register` | Register an account |
-| | `POST` | `/api/v1/auth/login` | Sign in with a password and receive a JWT |
-| | `POST` | `/api/v1/auth/oauth/{provider}` | Sign in with Google, GitHub, or WeChat |
-| **Users** | `GET` | `/api/v1/users/profile` | Get the current user profile |
-| | `PUT` | `/api/v1/users/profile` | Update the current user profile |
-| **Media** | `GET` | `/api/v1/videos/parse` | Parse a URL for formats and resolutions |
-| | `POST` | `/api/v1/videos` | Create a media download task |
-| | `GET` | `/api/v1/videos/history` | List download history |
-| **Tasks** | `POST` | `/api/v1/tasks/convert` | Submit a media conversion task |
-| | `GET` | `/api/v1/tasks/{task_id}` | Get background task progress |
+See [`.env.example`](./.env.example) for the complete template. Key groups:
+
+| Category | Key Variables |
+| :--- | :--- |
+| **Core** | `PRODUCTION`, `SECRET_KEY`, `DATABASE_URL`, `REDIS_URL`, `BACKEND_CORS_ORIGINS`, `API_V1_STR` |
+| **Proxies & Cookies** | `VIDEO_PROXY`, `YOUTUBE_PROXY`, `DOUYIN_PROXY`, `TIKTOK_PROXY`, `YOUTUBE_COOKIES_BASE64`, `DOUYIN_COOKIES_BASE64`, `TIKTOK_COOKIES_BASE64` |
+| **YouTube PO Token & Limits** | `YOUTUBE_POT_BASE_URL`, `YOUTUBE_POT_TIMEOUT`, `YOUTUBE_POT_PLAYER_CLIENTS`, `YOUTUBE_POT_FETCH_POLICY`, `YOUTUBE_DOWNLOAD_MAX_CONCURRENCY`, `YOUTUBE_MAX_DURATION_SECONDS`, `YOUTUBE_MAX_FILE_MB` |
+| **Fallback APIs** | `DTK_API_BASE_URL`, `DTK_API_KEY`, `PARSE_VIDEO_BASE_URL`, `EXTERNAL_PARSE_TOKEN` |
+| **OAuth2 & Payments** | `GOOGLE_CLIENT_ID/SECRET`, `ALIPAY_*`, `STRIPE_*`, `PAYPAL_*`, `CREEM_*`, `AIRWALLEX_*` |
+| **Object Storage** | `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET_NAME`, `MINIO_SECURE` |
+
+---
+
+## 📦 Third-Party Libraries & Credits
+
+### Core Dependencies (`requirements.txt`)
+
+| Category | Packages |
+| :--- | :--- |
+| **Web & Validation** | `fastapi==0.165.1`, `uvicorn==0.55.0`, `pydantic==2.14.4`, `pydantic-settings==2.8.0`, `python-multipart==0.0.20`, `email-validator==2.2.0`, `python-dotenv==1.0.1` |
+| **Database & Cache** | `SQLAlchemy==2.1.9`, `alembic==1.14.1`, `psycopg[binary]==3.2.6`, `PyMySQL==1.1.1`, `redis==8.2.0`, `fastapi-limiter==0.1.6` |
+| **Security & Auth** | `python-jose[cryptography]==3.4.0`, `passlib==1.7.4`, `bcrypt==4.2.1`, `cryptography==44.0.1`, `pyOpenSSL==25.0.0` |
+| **Media Extraction & Transport** | `yt-dlp` (`2026.11.23`, vendored in `app/vendor/yt_dlp`), `yt-dlp-ejs==0.8.0`, `deno==2.9.5`, `parse-video-py` (`0.0.3`), `curl_cffi==0.17.0`, `httpx==0.28.1`, `requests==2.32.3`, `imageio-ffmpeg==0.6.0`, `parsel==1.10.0`, `lxml==5.3.1`, `fake-useragent==1.5.1`, `mutagen==1.47.0`, `pycryptodomex==3.21.0`, `Brotli==1.1.0`, `websockets==15.0`, `Pillow==11.1.0`, `PyYAML==6.0.2` |
+| **Payments & Storage** | `stripe==7.11.0`, `paypalrestsdk==1.13.2`, `python-alipay-sdk==3.3.0`, `wechatpayv3==1.3.8`, `minio==7.1.11`, `qrcode[pil]==8.0` |
+
+### Open-Source Projects & Sidecars
+
+- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** — Core multi-site extraction engine (`app/vendor/yt_dlp`, version `2026.11.23`).
+- **[wujunwei928/parse-video-py](https://github.com/wujunwei928/parse-video-py)** (MIT) — Python fallback parser library supporting 25+ domestic and short-video platforms.
+- **[Brainicism/bgutil-ytdlp-pot-provider](https://github.com/Brainicism/bgutil-ytdlp-pot-provider)** — Docker sidecar (`brainicism/bgutil-ytdlp-pot-provider:2.0.2`) for YouTube PO Token generation.
+- **[Evil0ctal/Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)** (Apache-2.0) — Signing module in `app/vendor/short_video_signing/` (Apache-2.0 LICENSE and NOTICE included).
+- **[JoeanAmier/TikTokDownloader](https://github.com/JoeanAmier/TikTokDownloader)** — Design reference for Douyin/TikTok extraction.
+- **[Tyrrrz/YoutubeDownloader](https://github.com/Tyrrrz/YoutubeDownloader)** & **[Tyrrrz/YoutubeExplode](https://github.com/Tyrrrz/YoutubeExplode)** — Design references for YouTube stream merging and segmented downloads.
 
 ---
 
 ## 📁 Project Structure
 
 ```text
-backend/
+TubeSavely-Backend/
 ├── app/
-│   ├── api/v1/              # API routes and controllers
-│   ├── core/                # Settings, middleware, authentication, and rate limiting
-│   ├── db/                  # Database connections and sessions
-│   ├── models/              # SQLAlchemy models
-│   ├── schemas/             # Pydantic validation and serialization
-│   ├── services/            # Media, billing, credits, and transcoding logic
-│   └── vendor/              # Vendored yt-dlp and custom extractors
-├── alembic/                 # Database migrations
-├── cookies/                 # Mount point for platform cookies
-├── downloads/               # Temporary media files
-├── logs/                    # Runtime, access, and error logs
-└── tests/                   # Unit and end-to-end API tests
+│   ├── api/v1/                     # API routes and controllers
+│   ├── core/                       # Settings, middleware, auth, and rate limiting
+│   ├── db/                         # Database connections and sessions
+│   ├── models/                     # SQLAlchemy models
+│   ├── schemas/                    # Pydantic validation and serialization
+│   ├── services/
+│   │   ├── video/
+│   │   │   ├── __init__.py         # Dispatch, yt-dlp, parse-video-py & remote fallbacks
+│   │   │   ├── download.py         # SSRF-safe proxy, HLS/DASH remuxing, streaming
+│   │   │   ├── runtime.py          # Deno, YouTube cookies, proxy pool rotation
+│   │   │   ├── urls.py             # URL normalization & platform detection
+│   │   │   └── platforms/          # Unified custom parser framework & platform plugins
+│   │   │       ├── base.py         # PlatformParser contract & ParsedVideo/ParsedFormat
+│   │   │       ├── registry.py     # Auto-discovery, response shaping, error translation
+│   │   │       ├── bilibili.py     # Bilibili guest buvid parser
+│   │   │       ├── tencent.py      # Tencent Video getinfo parser
+│   │   │       ├── xiaohongshu.py  # Xiaohongshu SSR state parser
+│   │   │       ├── douyin_tiktok/  # Dedicated Douyin & TikTok extractor + DTK
+│   │   │       └── youtube/        # YouTube download merging & PO token integration
+│   │   └── ...                     # Auth, credits, payments, tasks
+│   └── vendor/
+│       ├── yt_dlp/                 # Clean vendored yt-dlp (2026.11.23)
+│       └── short_video_signing/    # Douyin/TikTok signing (Apache-2.0)
+├── alembic/                        # Database migrations
+├── cookies/                        # Cookie mount point (git-ignored)
+├── scripts/                        # Helper scripts (e.g. refresh_douyin_cookies.py)
+├── tests/                          # Unit and API tests
+├── Dockerfile
+├── docker-compose.yml
+└── requirements.txt
 ```
 
 ---
 
 ## 🧪 Testing
 
+The test suite uses Python's built-in `unittest`:
+
 ```bash
-# Run all unit tests
-pytest
+# Run all tests
+PYTHONPATH=tests:. python -m unittest tests/test_*.py
 
-# Generate a coverage report
-pytest --cov=app tests/
-
-# Run only the yt-dlp regression tests
+# Run vendored yt-dlp regression checks
 python -m unittest tests.test_yt_dlp_vendor -v
+
+# Run custom parser framework & platform tests
+PYTHONPATH=tests:. python -m unittest tests.test_platform_parsers -v
 ```
 
 ---
@@ -260,15 +264,3 @@ python -m unittest tests.test_yt_dlp_vendor -v
 ## 📄 License
 
 This project is licensed under the [MIT License](LICENSE).
-
-### Free Downloads
-
-Media parsing and downloads are free to use and do not require credit deductions. Send a bearer token and `{"url":"original post URL","format_id":"parsed format ID"}` to `POST /api/v1/videos/download` to stream a format you previously parsed. The server uses the stored parse record to resolve the media URL and verify ownership. Error pages are returned as errors.
-
-TikTok posts without captions use the creator's display name as the title and leave the description empty. Post ID, duration in seconds, resolution, and file size are separate fields. Only administrators can manage packages, manually adjust credits, or list users. Profile updates cannot change credits or grant administrator privileges.
-
-### YouTube Download Sessions
-
-Higher-quality YouTube formats often have separate video and audio streams. The download endpoint reuses the parse session's headers, cookies, and network route, downloads segments through yt-dlp, and merges them with FFmpeg. It can refresh a rejected URL. Downloads are free, and `include_audio=false` keeps the video silent. Request headers and routing information stay in server-side parse records.
-
-If `YOUTUBE_PROXY` is unset, it inherits `VIDEO_PROXY`. Set it to an empty value for a direct connection or configure it independently of Douyin and TikTok. FFmpeg is provided by `imageio-ffmpeg==0.6.0`. Login challenges may still require a valid platform session or network route, and successful parsing does not guarantee CDN access. The design references [YoutubeDownloader's stream merging](https://github.com/Tyrrrz/YoutubeDownloader/blob/prime/YoutubeDownloader.Core/Downloading/VideoDownloader.cs) and [YoutubeExplode's segmented downloads](https://github.com/Tyrrrz/YoutubeExplode/blob/5d7f8343e73ee8361474a9113e983dce2e8af2f3/YoutubeExplode/Videos/Streams/MediaStream.cs) without copying source.

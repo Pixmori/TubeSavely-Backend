@@ -12,3 +12,7 @@ https://x.com/AMAZlNGNATURE/status/1787135406259032228
 梨视频:https://www.pearvideo.com/detail_1608446?st=7
 全民K歌:https://static-play.kg.qq.com/node/omcM1OMtGN/play_v2?s=IVxA0rI-LedeoIMx&shareuid=639f95802724318c3347&topsource=a0_pn201001006_z11_u1285296779_l1_t1665284741__&pageId=details_of_creations
 哔哩哔哩:https://www.bilibili.com/video/BV1kf421S7WH/?share_source=copy_web
+https://www.xiaohongshu.com/discovery/item/6b16016500000000150268fc?secondshare=weixin&share_from_user_hidden=true&appuid=&apptime=1796985634&share_id=7e49411f6af945e79658e6c8ed96aa77&xsec_source=h5_share&xsec_token=CBXrdxlFp_juQlSrHe0W2TqOLe_C-GS1leDBepPXPR7qw%3D&type=video
+https://xhslink.com/o/5Le7wnrIm1H
+6 [凤尾蝶 - 初夏听风吟 | rednote - Discover and share your lifestyle] YchuFbQdQpRMejd https://www.rednote.com/discovery/item/68e379a7000000000301342c?source=webshare&xhsshare=pc_web&xsec_source=pc_share
+https://www.kuaishou.com/f/X1jxYbZ85FjAINu

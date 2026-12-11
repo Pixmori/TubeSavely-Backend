@@ -9,12 +9,12 @@
 [English](./README.md) | 简体中文
 
 [![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?logo=python)](https://python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
-[![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.08.19-red?logo=youtube)](https://github.com/yt-dlp/yt-dlp)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
+[![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.11.23-red?logo=youtube)](https://github.com/yt-dlp/yt-dlp)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-4169E1?logo=postgresql)](https://www.postgresql.org/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0+-4479A1?logo=mysql)](https://mysql.com/)
 [![Redis](https://img.shields.io/badge/Redis-6.x%2B-DC382D?logo=redis)](https://redis.io/)
 [![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?logo=docker)](https://docker.com/)
-[![API Docs](https://img.shields.io/badge/Docs-Swagger-black?logo=swagger)](https://tube-savely-server.vercel.app/docs)
 [![Stars](https://img.shields.io/github/stars/Pixmori/TubeSavely-Server?style=social)](https://github.com/Pixmori/TubeSavely-Server)
 
 </div>
@@ -27,98 +27,82 @@
 
 ## 🌐 TubeSavely 系列项目生态
 
-TubeSavely 是一套完整的跨平台音视频解析与下载解决方案，由三个独立且深度联动的核心项目协同构成：
-
-| 项目 / 客户端 | 技术栈 | 职责与定位 | 仓库地址 | 在线体验 / 交付物 |
+| 项目 / 客户端 | 技术栈 | 职责与定位 | 仓库地址 | 链接 |
 | :--- | :--- | :--- | :--- | :--- |
-| **TubeSavely** | Flutter 3 + Dart | iOS / Android / Windows / macOS / Linux 客户端，提供原生交互与桌面端视频转换/压缩 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely-02569B?logo=flutter)](https://github.com/Pixmori/TubeSavely) | [Releases 下载](https://github.com/Pixmori/TubeSavely/releases) |
-| **TubeSavely-Web** | Vue 3 + TypeScript + Vite | 现代化响应式 Web 端，无须安装即开即用，支持在线解析、格式筛选与下载 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Web-4FC08D?logo=vuedotjs)](https://github.com/Pixmori/TubeSavely-Vue) | [官方网站](https://tubesavely.com) |
-| **TubeSavely-Backend** (当前仓库) | Python 3 + FastAPI + yt-dlp | 核心音视频解析引擎、任务队列、多平台提取与下载分发 API | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Backend-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | [Swagger API 文档](https://tube-savely-server.vercel.app/docs) |
+| **TubeSavely** | Flutter 3 + Dart | iOS / Android / Windows / macOS / Linux 客户端，提供原生交互与桌面端转码压缩 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely-02569B?logo=flutter)](https://github.com/Pixmori/TubeSavely) | [Releases 下载](https://github.com/Pixmori/TubeSavely/releases) |
+| **TubeSavely-Web** | Vue 3 + TypeScript + Vite | 现代化响应式 Web 端，支持在线解析、格式筛选与下载 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Web-4FC08D?logo=vuedotjs)](https://github.com/Pixmori/TubeSavely-Vue) | [官方网站](https://tubesavely.com) |
+| **TubeSavely-Backend**（当前仓库） | Python 3 + FastAPI + yt-dlp | 多平台音视频解析、下载代理与用户/API 后端 | [![GitHub](https://img.shields.io/badge/GitHub-TubeSavely--Backend-3776AB?logo=python)](https://github.com/Pixmori/TubeSavely-Server) | — |
 
 ---
 
 ## ✨ 功能特性
 
-- ⚡ **高性能视频解析**：基于深度定制的 yt-dlp 内置引擎与 Deno JavaScript 运行时，支持 YouTube、B站、TikTok 等 1800+ 站点解析。
-- 🛡️ **账号与权限认证**：集成 OAuth2 (Google, GitHub, WeChat, Facebook) 社交登录及安全 JWT Token 鉴权。
-- 🆓 **免费使用模式**：音视频解析与下载不再依赖积分扣除或付费订阅。
-- 🗂️ **账号历史记录**：登录用户可以访问自己名下的解析与下载记录。
-- 🔄 **任务编排与格式转换**：支持后台音视频下载、FFmpeg 转码、压缩与分发。
-- 🚦 **多层级限流防护**：基于 Redis 与 fastapi-limiter 的分布式速率限制（未认证/认证/下载分级限制）。
+- ⚡ **分层视频解析**：优先使用内置 `yt-dlp`（`2026.11.23` + Deno JS 运行时），失败时自动降级到统一标准的自定义平台解析器（`app/services/video/platforms/`）、`parse-video-py`（覆盖 25+ 国内/短视频平台）以及可选外部兜底接口。
+- 🎬 **抖音 / TikTok 专属链路**：基于 `curl_cffi` 浏览器 TLS 指纹与 `short_video_signing` 本地签名提取，支持独立 Cookie / 代理、`yt-dlp` 回退及多节点 DTK 故障转移。
+- 🛡️ **账号认证与限流**：支持 JWT 鉴权、OAuth2（Google / GitHub / 微信 / Facebook）登录，以及基于 Redis + `fastapi-limiter` 的游客/登录/下载分级限流。
+- 🆓 **免费解析与流式下载**：支持直链流式代理、FFmpeg HLS/DASH 混流及 YouTube 音视频合并，解析与下载不扣减积分。
+- 🗂️ **历史记录**：登录用户可查看和管理自己的解析与下载记录。
 
 ---
 
-## 🛠️ 技术栈
+## 🛠️ 解析架构与扩展规范
 
-- **主编程语言**：Python 3.13
-- **Web 核心框架**：FastAPI 0.115.8 + Starlette + Pydantic v2
-- **ORM 与数据层**：SQLAlchemy 2.0.38 + Alembic (数据库迁移) + PyMySQL
-- **数据库与缓存**：MySQL 8.0+ / Redis (aioredis)
-- **核心解析引擎**：yt-dlp 2026.08.19 (内置 Vendor 源码)
-- **JS 挑战挑战与运行时**：Deno 2.9.5 + yt-dlp-ejs 0.8.0
-- **多媒体处理**：FFmpeg / ffprobe
-- **安全与认证**：python-jose (JWT) + Passlib (Argon2 / Bcrypt)
-- **多渠道支付 SDK**：PayPal, Stripe, Alipay, WeChat Pay, Airwallex
-- **容器与部署**：Docker + Docker Compose
+### 解析降级链路
 
----
+对于通用视频链接，`app/services/video/__init__.py` 中的 `dispatch` 按以下顺序执行：
 
-## 📦 yt-dlp 内核与扩展维护
+1. **内置 `yt-dlp`**（`app/vendor/yt_dlp`，保持纯净，方便随时跟随上游升级）
+2. **自定义平台解析器**（`app/services/video/platforms/*.py`，目前包含 `bilibili.py`、`tencent.py`、`xiaohongshu.py`）
+3. **`parse-video-py`**（集成的 Python 开源库，兜底 25+ 国内及短视频平台）
+4. **可选远程兜底**（`PARSE_VIDEO_BASE_URL` 侧车服务 → `EXTERNAL_PARSE_TOKEN` 第三方接口）
 
-项目在 `app/vendor/yt_dlp` 中采用独立集成的内置源码，当前内核版本为 **2026.08.19**。
+> 抖音和 TikTok 走独立的 `app/services/video/platforms/douyin_tiktok/` 链路（本地签名提取 → `yt-dlp` → DTK 多节点兜底）。
 
-> ⚠️ 注意：执行 `pip install -U yt-dlp` **不会**更新本服务实际调用的解析器。
+### 新增平台解析器（PR 贡献指南）
 
-- **EJS 与 Deno 支持**：YouTube 解析需要 `yt-dlp-ejs==0.8.0` 和 Deno（固定为 `2.9.5`），两者随 `requirements.txt` 安装。本地运行可使用 `PATH` 中的 Deno。Vercel 构建通过 `scripts/prepare_runtime.py` 将 Deno 复制到 `app/runtime_bin/` 并纳入函数包，运行时不依赖构建机器的 scripts 目录；二进制文件不提交 Git。
-- **自定义解析器维护**：更新内置源码时，务必保留 `extractor/extend/` 下的自定义解析器及项目特定扩展，并将上游模块导入调整为相对导入。
-- **Cookies 与代理配置**：
-  - 若 YouTube 触发 `Sign in to confirm you're not a bot`，本地或 Docker 可将 Netscape 格式 Cookies 挂载至 `cookies/youtube.txt`。Vercel 使用加密的 Production 环境变量 `YOUTUBE_COOKIES_BASE64`，配置后重新部署。Cookies 导出步骤见 [yt-dlp 官方说明](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies)。
-  - `YOUTUBE_COOKIES_BASE64` 是 Netscape Cookies 文件的 Base64，程序会写入权限为 600 的临时文件，并在解析完成或失败后删除，不记录 Cookie 内容。TubeSavely 的登录 Token 不会将 YouTube 登录会话传给解析器。
-  - 解析代理通过 `VIDEO_PROXY` 环境变量配置；YouTube 代理连接超时会尝试直接连接。接口分别返回登录验证、私有视频及网络错误，不再统一将平台失败提示为 URL 不正确。
+所有自定义解析器遵循 `app/services/video/platforms/base.py` 与 `registry.py` 的统一标准。新增一个平台只需在 `app/services/video/platforms/` 下新建一个单文件 `<name>.py`：
 
-在 macOS 上，可以将 Cookie 文件编码后复制到剪贴板，再粘贴进 Vercel 环境变量：
+```python
+from app.services.video.platforms.base import ParsedFormat, ParsedVideo, ParserError, PlatformParser
+from app.services.video.platforms.registry import register
 
-```bash
-base64 < youtube.txt | tr -d '\n' | pbcopy
+
+@register
+class ExampleParser(PlatformParser):
+    name = 'example'
+    hosts = frozenset({'example.com', 'www.example.com'})
+    referer = 'https://example.com/'
+
+    async def parse(self, url: str) -> ParsedVideo:
+        async with self.client() as client:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            ...
+        return ParsedVideo(
+            video_id='...',
+            title='...',
+            formats=[ParsedFormat(format_id='example-720p', url='https://...', height=720)],
+        )
 ```
 
-#### Douyin / TikTok 专用解析
-
-- 支持粘贴分享文案、抖音 `video/作品ID`、`jingxuan?modal_id=作品ID`、TikTok `@用户名/video/作品ID` 和两平台短链接。短链接最多跟随 5 次跳转，每一步校验平台域名。
-- 先读取页面内嵌作品数据，缺失时尝试签名详情接口，最后使用 yt-dlp 兜底。单次专用解析最多 40 秒；一个请求内共用 Cookie、Chrome 131 请求特征和代理。
-- 返回真实分辨率、时长、稳定作品 ID、多码率及备用播放地址；未知清晰度保持空值。TikTok 同清晰度优先提供官方播放地址。播放地址可能有时效、地区或请求来源限制，解析成功不代表所有 CDN 地址都可用。
-- 本地或 Docker 可以挂载 `cookies/douyin.txt`、`cookies/tiktok.txt`，格式为 Netscape。Vercel 对应配置加密环境变量 `DOUYIN_COOKIES_BASE64`、`TIKTOK_COOKIES_BASE64`，编码方法同 YouTube。配置后重新部署；不要将 Cookie 文件提交到 Git。
-- 两平台默认继承 `VIDEO_PROXY`；可用 `DOUYIN_PROXY`、`TIKTOK_PROXY` 分别指定代理。未设置表示继承，显式设置为空字符串表示直连。同一解析会话不会在中途切换出口。
-- 抖音可以先尝试匿名会话：本地安装 `playwright` 并执行 `playwright install chromium`，再运行 `python scripts/refresh_douyin_cookies.py`。脚本新建浏览器会话并将 Cookie 保存到被 Git 忽略的 `cookies/douyin.txt`（权限 600），不读取个人浏览器资料。Vercel 需将此文件编码后更新 `DOUYIN_COOKIES_BASE64` 并重新部署。平台若要求人工验证，脚本会失败，需要正常访问平台后手动导出。Playwright 不随生产依赖安装。
-- 风控验证、签名拒绝、网络错误、作品不可访问分别返回明确提示。旧 Cookie 可能缺少当前平台必需的会话信息，届时需要重新导出。图集返回业务码 `422`，不作为可下载视频扣除积分；完整图集下载暂未实现。
-- 签名模块来自 [Evil0ctal/Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/tree/d8f874cd5b647b0ca087a57b15a458c3864439fa/src/dtk/signing/native)，版本固定为 `d8f874c`，Apache-2.0 许可证及 NOTICE 保存在 `app/vendor/short_video_signing/`。媒体提取设计参考 [JoeanAmier/TikTokDownloader](https://github.com/JoeanAmier/TikTokDownloader/tree/473c90ff70c663cfb69310fff2b8d5192f200661/src/extract)，未复制其 GPL 代码。
-
-#### 环境依赖与内核校验
-```bash
-# 检查内置版本与依赖环境
-python -c "from app.vendor.yt_dlp.version import __version__; print(__version__)"
-deno --version
-ffmpeg -version
-
-# 执行 yt-dlp 内核回归测试
-python -m unittest tests.test_yt_dlp_vendor -v
-```
+框架会自动发现模块，并统一处理域名匹配、`VIDEO_PROXY` 代理与请求头、响应体包装（封面转 HTTPS、格式排序去重、下载请求头透传）以及异常翻译（`ParserError`、网络错误 `503`、上游变更 `502`）。
 
 ---
 
-## 🚀 快速开始
+## 🚀 快速开始（本地开发）
 
-### 🛠️ 前置条件
-- Python 3.11+ (推荐 3.13)
-- MySQL 8.0+
+### 环境要求
+
+- Python 3.13+
+- PostgreSQL 15+ 或 MySQL 8.0+
 - Redis 6.0+
-- FFmpeg 与 ffprobe 已加入系统 `PATH`
-- Deno 2.9.5+
+- `ffmpeg` 与 `ffprobe`（或在容器/依赖中使用 `imageio-ffmpeg`）
+- Deno 2.9.5+（通过 `requirements.txt` 安装或配置在 `PATH` 中）
 
-### 💻 本地运行
+### 本地运行
 
 ```bash
-# 1. 克隆代码仓库
+# 1. 克隆仓库
 git clone https://github.com/Pixmori/TubeSavely-Server.git TubeSavely-Backend
 cd TubeSavely-Backend
 
@@ -126,7 +110,7 @@ cd TubeSavely-Backend
 python3 -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 
-# 3. 安装依赖项
+# 3. 安装依赖
 pip install -r requirements.txt
 
 # 4. 配置环境变量
@@ -135,141 +119,148 @@ cp .env.example .env
 # 5. 执行数据库迁移
 alembic upgrade head
 
-# 6. 启动后端开发服务
+# 6. 启动开发服务器
 python -m uvicorn app.main:app --host 127.0.0.1 --port 9527 --reload
 ```
 
-服务就绪后可访问：
+启动后可访问：
 - 健康检查：`http://localhost:9527/api/v1/health`
-- Swagger UI 交互式文档：`http://localhost:9527/docs`
-- ReDoc 规范文档：`http://localhost:9527/redoc`
-
----
-
-## ⚙️ 环境变量配置
-
-在根目录下创建 `.env`（生产环境为 `.env.production`）：
-
-```ini
-# 核心服务配置
-DATABASE_URL=mysql+pymysql://user:password@localhost/tubesavely?charset=utf8mb4
-REDIS_URL=redis://localhost:6379/0
-SECRET_KEY=your-secret-key-at-least-32-chars
-API_V1_STR=/api/v1
-ACCESS_TOKEN_EXPIRE_MINUTES=43200
-
-# OAuth2 社交登录
-GOOGLE_CLIENT_ID=your-google-client-id
-GOOGLE_CLIENT_SECRET=your-google-client-secret
-GITHUB_CLIENT_ID=your-github-client-id
-GITHUB_CLIENT_SECRET=your-github-client-secret
-WECHAT_APP_ID=your-wechat-app-id
-WECHAT_APP_SECRET=your-wechat-app-secret
-
-# 支付通道配置
-ALIPAY_APP_ID=your-alipay-app-id
-ALIPAY_PRIVATE_KEY=your-alipay-private-key
-ALIPAY_PUBLIC_KEY=your-alipay-public-key
-WECHAT_PAY_APP_ID=your-wechat-pay-app-id
-WECHAT_PAY_MCH_ID=your-wechat-pay-mch-id
-WECHAT_PAY_KEY=your-wechat-pay-key
-PAYPAL_CLIENT_ID=your-paypal-client-id
-PAYPAL_CLIENT_SECRET=your-paypal-client-secret
-STRIPE_PUBLIC_KEY=your-stripe-public-key
-STRIPE_SECRET_KEY=your-stripe-secret-key
-AIRWALLEX_CLIENT_ID=your-airwallex-client-id
-AIRWALLEX_API_KEY=your-airwallex-api-key
-
-# 对象存储 (可选)
-MINIO_ENDPOINT=localhost:9000
-MINIO_ACCESS_KEY=minioadmin
-MINIO_SECRET_KEY=minioadmin
-MINIO_BUCKET_NAME=tubesavely
-```
+- Swagger UI：`http://localhost:9527/docs`（`PRODUCTION=true` 时自动关闭）
+- ReDoc：`http://localhost:9527/redoc`
 
 ---
 
 ## 🐳 Docker 部署
 
+`docker-compose.yml` 包含 `api` 主服务和 `bgutil-provider`（`brainicism/bgutil-ytdlp-pot-provider:2.0.2`，用于生成 YouTube PO Token）。PostgreSQL 与 Redis 需由外部提供（云数据库或宿主机服务）。
+
+### 1. 准备 `.env.production`
+
 ```bash
-# 1. 容器构建与后台启动
-docker compose up -d --build api
+cp .env.example .env.production
+```
 
-# 2. 容器内执行数据库结构迁移
-docker compose exec api alembic upgrade head
+`Dockerfile` 默认设置 `PRODUCTION=true`，生产模式下会强制校验以下环境变量：
+- `SECRET_KEY`（长度至少 32 位）
+- `DATABASE_URL`（如 `postgresql+psycopg://...` 或 `mysql+pymysql://...`）
+- `REDIS_URL`（如 `redis://...` 或 `rediss://...`）
 
-# 3. 验证运行状态与日志
+### 2. 启动服务
+
+`Dockerfile` 启动命令已内置 `alembic upgrade head`，容器启动时会自动完成迁移并监听 `9527` 端口：
+
+```bash
+# 构建并启动 api 与 bgutil-provider
+docker compose up -d --build
+
+# 查看状态与日志
 docker compose ps
 docker compose logs -f api
 ```
 
----
+### 3. Cookies 与代理配置
 
-## 📡 核心 API 端点
-
-| 模块 | 方法 | 端点 | 描述 |
-| :--- | :--- | :--- | :--- |
-| **认证** | `POST` | `/api/v1/auth/register` | 用户账号注册 |
-| | `POST` | `/api/v1/auth/login` | JWT 密码登录 |
-| | `POST` | `/api/v1/auth/oauth/{provider}` | Google / GitHub / WeChat 社交登录 |
-| **用户** | `GET` | `/api/v1/users/profile` | 获取当前用户信息 |
-| | `PUT` | `/api/v1/users/profile` | 更新用户信息与资料 |
-| **视频** | `GET` | `/api/v1/videos/parse` | 提交链接解析视频格式与清晰度 |
-| | `POST` | `/api/v1/videos` | 创建视频下载任务 |
-| | `GET` | `/api/v1/videos/history` | 查询下载历史列表 |
-| **任务** | `POST` | `/api/v1/tasks/convert` | 提交视频转码与格式转换任务 |
-| | `GET` | `/api/v1/tasks/{task_id}` | 查询后台异步任务进度 |
+- **Cookies**：将 Netscape 格式的 Cookie 文件放入 `./cookies/` 目录（如 `youtube.txt`、`douyin.txt`、`tiktok.txt`），`docker-compose.yml` 会自动挂载到 `/app/cookies`；也可通过 `YOUTUBE_COOKIES_BASE64`、`DOUYIN_COOKIES_BASE64`、`TIKTOK_COOKIES_BASE64` 环境变量传入。
+  - 本地获取匿名抖音 Cookie：安装 `playwright` 并执行 `playwright install chromium`，随后运行 `python scripts/refresh_douyin_cookies.py`。
+- **代理**：设置 `VIDEO_PROXY` 作为全局默认出口代理。`YOUTUBE_PROXY`、`DOUYIN_PROXY`、`TIKTOK_PROXY` 未设置时默认继承 `VIDEO_PROXY`，设为空字符串则强制直连。
+- **YouTube PO Token**：`docker-compose.yml` 默认已注入 `YOUTUBE_POT_BASE_URL=http://bgutil-provider:4416`。
 
 ---
 
-## 📁 项目结构
+## ⚙️ 环境变量说明
+
+完整模板请参考 [`.env.example`](./.env.example)，主要配置项如下：
+
+| 分类 | 核心变量 |
+| :--- | :--- |
+| **核心配置** | `PRODUCTION`, `SECRET_KEY`, `DATABASE_URL`, `REDIS_URL`, `BACKEND_CORS_ORIGINS`, `API_V1_STR` |
+| **代理与 Cookies** | `VIDEO_PROXY`, `YOUTUBE_PROXY`, `DOUYIN_PROXY`, `TIKTOK_PROXY`, `YOUTUBE_COOKIES_BASE64`, `DOUYIN_COOKIES_BASE64`, `TIKTOK_COOKIES_BASE64` |
+| **YouTube PO Token 与限制** | `YOUTUBE_POT_BASE_URL`, `YOUTUBE_POT_TIMEOUT`, `YOUTUBE_POT_PLAYER_CLIENTS`, `YOUTUBE_POT_FETCH_POLICY`, `YOUTUBE_DOWNLOAD_MAX_CONCURRENCY`, `YOUTUBE_MAX_DURATION_SECONDS`, `YOUTUBE_MAX_FILE_MB` |
+| **兜底解析接口** | `DTK_API_BASE_URL`, `DTK_API_KEY`, `PARSE_VIDEO_BASE_URL`, `EXTERNAL_PARSE_TOKEN` |
+| **OAuth2 与支付** | `GOOGLE_CLIENT_ID/SECRET`, `ALIPAY_*`, `STRIPE_*`, `PAYPAL_*`, `CREEM_*`, `AIRWALLEX_*` |
+| **对象存储** | `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET_NAME`, `MINIO_SECURE` |
+
+---
+
+## 📦 第三方库与开源致谢
+
+### 核心 Python 依赖（`requirements.txt`）
+
+| 分类 | 依赖包 |
+| :--- | :--- |
+| **Web 与数据校验** | `fastapi==0.165.1`, `uvicorn==0.55.0`, `pydantic==2.14.4`, `pydantic-settings==2.8.0`, `python-multipart==0.0.20`, `email-validator==2.2.0`, `python-dotenv==1.0.1` |
+| **数据库与缓存** | `SQLAlchemy==2.1.9`, `alembic==1.14.1`, `psycopg[binary]==3.2.6`, `PyMySQL==1.1.1`, `redis==8.2.0`, `fastapi-limiter==0.1.6` |
+| **安全与鉴权** | `python-jose[cryptography]==3.4.0`, `passlib==1.7.4`, `bcrypt==4.2.1`, `cryptography==44.0.1`, `pyOpenSSL==25.0.0` |
+| **视频解析与传输** | `yt-dlp`（`2026.11.23`，内置于 `app/vendor/yt_dlp`）, `yt-dlp-ejs==0.8.0`, `deno==2.9.5`, `parse-video-py`（`0.0.3`）, `curl_cffi==0.17.0`, `httpx==0.28.1`, `requests==2.32.3`, `imageio-ffmpeg==0.6.0`, `parsel==1.10.0`, `lxml==5.3.1`, `fake-useragent==1.5.1`, `mutagen==1.47.0`, `pycryptodomex==3.21.0`, `Brotli==1.1.0`, `websockets==15.0`, `Pillow==11.1.0`, `PyYAML==6.0.2` |
+| **支付与对象存储** | `stripe==7.11.0`, `paypalrestsdk==1.13.2`, `python-alipay-sdk==3.3.0`, `wechatpayv3==1.3.8`, `minio==7.1.11`, `qrcode[pil]==8.0` |
+
+### 引用的开源项目与辅助服务
+
+- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** — 核心多站点视频解析引擎（内置于 `app/vendor/yt_dlp`，版本 `2026.11.23`）。
+- **[wujunwei928/parse-video-py](https://github.com/wujunwei928/parse-video-py)**（MIT）— Python 版多平台去水印解析库，兜底 25+ 国内及短视频平台。
+- **[Brainicism/bgutil-ytdlp-pot-provider](https://github.com/Brainicism/bgutil-ytdlp-pot-provider)** — Docker 辅助容器（`brainicism/bgutil-ytdlp-pot-provider:2.0.2`），提供 YouTube PO Token 生成服务。
+- **[Evil0ctal/Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)**（Apache-2.0）— `app/vendor/short_video_signing/` 签名模块来源（已保留 Apache-2.0 LICENSE 与 NOTICE）。
+- **[JoeanAmier/TikTokDownloader](https://github.com/JoeanAmier/TikTokDownloader)** — 抖音/TikTok 解析流程设计参考。
+- **[Tyrrrz/YoutubeDownloader](https://github.com/Tyrrrz/YoutubeDownloader)** 与 **[Tyrrrz/YoutubeExplode](https://github.com/Tyrrrz/YoutubeExplode)** — YouTube 音视频流合并与分段下载设计参考。
+
+---
+
+## 📁 目录结构
 
 ```text
-backend/
+TubeSavely-Backend/
 ├── app/
-│   ├── api/v1/              # API 路由与接口控制器
-│   ├── core/                # 核心配置、中间件、安全鉴权与限流
-│   ├── db/                  # 数据库连接会话管理
-│   ├── models/              # SQLAlchemy ORM 实体数据模型
-│   ├── schemas/             # Pydantic 数据验证与序列化契约
-│   ├── services/            # 核心业务逻辑 (视频/支付/积分/转码)
-│   └── vendor/              # 内置 yt-dlp 内核源码及自定义解析扩展
-├── alembic/                 # Alembic 数据库版本演进迁移脚本
-├── cookies/                 # 第三方视频站点 Cookies 挂载目录
-├── downloads/               # 视频文件下载与分发暂存目录
-├── logs/                    # 运行、访问及异常审计日志
-└── tests/                   # 单元测试与端到端接口测试用例
+│   ├── api/v1/                     # API 路由与控制器
+│   ├── core/                       # 配置、中间件、鉴权与限流
+│   ├── db/                         # 数据库连接与会话
+│   ├── models/                     # SQLAlchemy 数据模型
+│   ├── schemas/                    # Pydantic 请求与响应模型
+│   ├── services/
+│   │   ├── video/
+│   │   │   ├── __init__.py         # 解析调度、yt-dlp、parse-video-py 与远程兜底
+│   │   │   ├── download.py         # SSRF 防护代理、HLS/DASH 混流、流式下载
+│   │   │   ├── runtime.py          # Deno 运行时、YouTube Cookie 与代理池轮换
+│   │   │   ├── urls.py             # URL 提取与平台识别
+│   │   │   └── platforms/          # 统一标准自定义解析框架与平台插件
+│   │   │       ├── base.py         # PlatformParser 基类与数据结构
+│   │   │       ├── registry.py     # 自动注册、响应包装与错误翻译
+│   │   │       ├── bilibili.py     # B 站游客 buvid 解析器
+│   │   │       ├── tencent.py      # 腾讯视频 getinfo 解析器
+│   │   │       ├── xiaohongshu.py  # 小红书 SSR 状态解析器
+│   │   │       ├── douyin_tiktok/  # 抖音与 TikTok 独立解析与 DTK 兜底
+│   │   │       └── youtube/        # YouTube 下载合并与 PO Token 集成
+│   │   └── ...                     # 鉴权、积分、支付、任务服务
+│   └── vendor/
+│       ├── yt_dlp/                 # 纯净内置 yt-dlp（2026.11.23）
+│       └── short_video_signing/    # 抖音/TikTok 签名模块（Apache-2.0）
+├── alembic/                        # 数据库迁移脚本
+├── cookies/                        # Cookie 挂载目录（Git 忽略）
+├── scripts/                        # 辅助脚本（如 refresh_douyin_cookies.py）
+├── tests/                          # 单元测试与接口测试
+├── Dockerfile
+├── docker-compose.yml
+└── requirements.txt
 ```
 
 ---
 
-## 🧪 测试与质量验证
+## 🧪 测试
+
+测试套件基于 Python 标准库 `unittest`：
 
 ```bash
-# 运行全部单元测试
-pytest
+# 运行全量测试
+PYTHONPATH=tests:. python -m unittest tests/test_*.py
 
-# 生成测试覆盖率报告
-pytest --cov=app tests/
-
-# 仅验证 yt-dlp 解析引擎回归测试
+# 运行内置 yt-dlp 回归检查
 python -m unittest tests.test_yt_dlp_vendor -v
+
+# 运行自定义解析器框架与平台测试
+PYTHONPATH=tests:. python -m unittest tests.test_platform_parsers -v
 ```
 
 ---
 
 ## 📄 开源协议
 
-本项目采用 [MIT License](LICENSE) 授权许可。
-
-### 免费解析与下载
-
-音视频解析与下载免费使用，不再扣除积分。`POST /api/v1/videos/download` 接收 `{"url":"原始作品链接","format_id":"解析结果中的格式ID"}`，携带 Bearer Token 即可流式下载本人已解析的格式。服务端通过已有解析记录确定媒体地址并校验归属，错误页面不会作为视频返回。
-
-TikTok 作品没有发布文案时，标题使用作者昵称，描述保持为空；作品 ID、秒数时长、分辨率和文件大小按独立字段返回。套餐管理、人工修改积分和用户列表需要管理员权限，普通用户不能通过资料更新修改积分或申请管理员身份。
-
-### YouTube 下载会话
-
-YouTube 的高画质通常分为独立视频与音轨。下载接口使用原解析的客户端请求头、Cookie 和网络路由，由 yt-dlp 分段下载，再通过 FFmpeg 合并；旧地址被拒绝时会尝试刷新。下载免费，`include_audio=false` 可以保留无声视频模式。请求头和路由信息仅保存在服务端解析记录中，不随 API 响应返回。
-
-`YOUTUBE_PROXY` 未设置时继承 `VIDEO_PROXY`，显式设置为空表示直连，可与抖音、TikTok 分别配置。FFmpeg 由 `imageio-ffmpeg==0.6.0` 提供；遇到登录验证仍需要有效平台会话或可用出口，解析成功不等于视频 CDN 一定允许下载。设计对照 [YoutubeDownloader 的音视频下载组合](https://github.com/Tyrrrz/YoutubeDownloader/blob/prime/YoutubeDownloader.Core/Downloading/VideoDownloader.cs) 和 [YoutubeExplode 的分段下载](https://github.com/Tyrrrz/YoutubeExplode/blob/5d7f8343e73ee8361474a9113e983dce2e8af2f3/YoutubeExplode/Videos/Streams/MediaStream.cs)，未复制其源码。
+本项目基于 [MIT License](LICENSE) 开源。

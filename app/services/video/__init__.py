@@ -12,12 +12,12 @@ from app.core.config import settings
 from app.services.video.runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, youtube_proxy_candidates, mark_youtube_proxy_bad, mark_youtube_proxy_good, initialize_youtube_guest
 from app.services.video.platforms.youtube.pot import apply_youtube_pot_options
 from app.services.video.urls import extract_url, platform_of
-from app.services.video.platforms import bilibili, kuaishou, tencent, xiaohongshu
+from app.services.video.platforms.registry import find_parser, run_parser
 from app.services.video.platforms.douyin_tiktok import dtk as douyin_tiktok_dtk, extractor as douyin_tiktok
 from app.models.video import Video
 from app.schemas.video import VideoCreate, VideoBase, VideoFormatBase
 from app.models.user import User
-from app.vendor.yt_dlp.extractor.extend import parse_video_share_url
+from parse_video_py import parse_video_share_url
 import requests
 from app.services.video.transaction import complete_video_transaction
 from app.services.credit import InsufficientCreditsError
@@ -123,24 +123,40 @@ async def dispatch(url: str):
                     logger.info('Douyin/TikTok fallback via DTK succeeded for %s', platform)
                     return fallback
                 raise error from None
-        for name, matcher, parser in (
-            ('Bilibili', bilibili.is_bilibili_url, bilibili.parse),
-            ('Tencent', tencent.is_tencent_url, tencent.parse),
-            ('Xiaohongshu', xiaohongshu.is_xiaohongshu_url, xiaohongshu.parse),
-        ):
-            if matcher(url):
-                try:
-                    return await parser(url)
-                except VideoParseError as error:
-                    logger.warning('%s parse failed (%s); falling back to yt-dlp', name, error.reason)
-        if kuaishou.is_kuaishou_url(url):
+        # 1. yt-dlp first
+        ytdlp_error = None
+        try:
+            data = await yt_dlp_parse(url)
+        except VideoParseError as error:
+            ytdlp_error, data = error, None
+        if data:
+            return data
+
+        # 2. Unified custom platform parsers (platforms/)
+        parser = find_parser(url)
+        custom_error = None
+        if parser:
+            logger.info('yt-dlp failed for %s (%s); trying custom parser', parser.name,
+                        ytdlp_error.reason if ytdlp_error else 'no result')
             try:
-                return await kuaishou.parse(url)
+                return await run_parser(parser, url)
             except VideoParseError as error:
-                logger.warning('Kuaishou parse failed (%s); falling back to yt-dlp', error.reason)
-        data = await yt_dlp_parse(url)
-        if data is None:
-            data = openapi_parse(url)
+                custom_error = error
+        if ytdlp_error:
+            raise ytdlp_error
+
+        # 3. parse-video-py library fallback (25+ domestic/short-video platforms)
+        data = await parse_video_py_extract(url)
+        if data:
+            return data
+
+        # 4. External fallbacks (parse-video sidecar -> third-party OpenAPI)
+        data = await parse_video_service_extract(url)
+        if data:
+            return data
+        data = openapi_parse(url)
+        if data is None and custom_error:
+            raise custom_error
         return data
     except VideoParseError:
         raise
@@ -300,8 +316,8 @@ async def _yt_dlp_parse(url: str, cookie_override=None, proxy_override=None):
                 else:
                     if platform:
                         raise douyin_tiktok.failure(platform, 'upstream_changed')
-                    logger.info('yt_dlp parse no formats found, trying extend parse')
-                    return await yt_dlp_extend_parse(url)
+                    logger.info('yt-dlp parse returned no formats')
+                    return None
             except Exception as e:
                 if platform:
                     if isinstance(e, VideoParseError):
@@ -312,7 +328,7 @@ async def _yt_dlp_parse(url: str, cookie_override=None, proxy_override=None):
                     logger.warning('YouTube extraction failed: %s', error.reason)
                     raise error from None
                 logger.error('yt-dlp extraction failed (%s)', type(e).__name__)
-                return await yt_dlp_extend_parse(url)
+                return None
     except VideoParseError:
         if platform_of(url) and settings.PARSE_VIDEO_BASE_URL:
             fallback = await parse_video_service_extract(url)
@@ -331,24 +347,20 @@ async def _yt_dlp_parse(url: str, cookie_override=None, proxy_override=None):
                 raise VideoParseError('video_runtime_missing', '服务器的视频解析运行环境不可用，请管理员检查 Deno 构建配置。') from None
             raise extraction_error(e) from None
         logger.error('yt-dlp initialization failed (%s)', type(e).__name__)
-        return await yt_dlp_extend_parse(url)
+        return None
 
 
-async def yt_dlp_extend_parse(url: str):
-    """
-    使用扩展的yt-dlp解析器解析视频信息
-    """
+async def parse_video_py_extract(url: str):
+    """Fallback to parse-video-py for domestic/short-video platforms."""
     try:
         video_url = extract_url(url)
-        if platform_of(video_url):
-            return await douyin_tiktok.parse(video_url)
         video_info = await parse_video_share_url(share_url=video_url)
         if hasattr(video_info, 'video_url') and video_info.video_url:
             formats = [{
                 'url': video_info.video_url,
                 'ext': 'mp4',
                 'video_ext': 'mp4',
-                'height': 720,  # 添加默认分辨率
+                'height': 720,
                 'width': 1280,
                 'format_id': 'default',
                 'format_note': 'default',
@@ -359,7 +371,7 @@ async def yt_dlp_extend_parse(url: str):
                 'vcodec': 'h264',
                 'acodec': 'aac',
                 'dynamic_range': None,
-                'resolution': '720p'
+                'resolution': '720p',
             }]
 
             data = {
@@ -367,24 +379,20 @@ async def yt_dlp_extend_parse(url: str):
                 'formats': formats,
                 'url': video_url,
                 'thumbnail': video_info.cover_url or '',
-                'duration': '0',  # 添加默认时长,
+                'duration': '0',
                 'author': video_info.author.name,
                 'author_url': video_info.author.avatar,
                 'video_id': str(hash(video_info.video_url)),
-                'description': video_info.title
+                'description': video_info.title,
             }
-            logger.info('yt_dlp extend extract success')
+            logger.info('parse-video-py succeeded')
             return data
-        logger.info('yt_dlp extend returned no video_url, trying parse-video fallback')
-        return await parse_video_service_extract(video_url)
+        return None
     except VideoParseError:
         raise
-    except KeyError as error:
-        logger.error(f'yt_dlp extend parse KeyError exception {str(error)}')
-        return await parse_video_service_extract(url)
     except Exception as e:
-        logger.error(f'yt_dlp extend parse exception {str(e)}')
-        return await parse_video_service_extract(url)
+        logger.warning('parse-video-py failed (%s)', type(e).__name__)
+        return None
 
 
 def _parse_video_base_urls() -> list[str]:

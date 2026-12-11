@@ -62,7 +62,7 @@ class ExtractionErrors(unittest.IsolatedAsyncioTestCase):
         context.__enter__.return_value = downloader
         with patch.object(video.yt_dlp, 'YoutubeDL', return_value=context):
             with patch.object(video, '_get_cookies_file', return_value=None):
-                with patch.object(video, 'yt_dlp_extend_parse', new=AsyncMock()) as fallback:
+                with patch.object(video, 'parse_video_py_extract', new=AsyncMock()) as fallback:
                     with self.assertRaises(video_runtime.VideoParseError) as error:
                         await video.yt_dlp_parse('https://www.youtube.com/watch?v=XqJMIE6_9gY')
         self.assertEqual(error.exception.reason, 'youtube_auth_required')

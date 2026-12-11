@@ -1,10 +1,13 @@
 import os
+import subprocess
+import sys
 import unittest
 from unittest.mock import AsyncMock, patch
 
 os.environ.update({
     'VERCEL': '1', 'PRODUCTION': 'true', 'DATABASE_URL': 'sqlite://',
     'SECRET_KEY': 'temporary-test-secret-that-is-long-enough-for-ci',
+    'REDIS_URL': 'redis://localhost:6379/0',
     'BACKEND_CORS_ORIGINS': '["https://tubesavely.com", "https://www.tubesavely.com"]',
 })
 
@@ -56,8 +59,18 @@ class FullBackendTests(unittest.TestCase):
         app.middleware_stack = None
         self.engine.dispose()
 
-    def test_production_openapi_exposes_only_enabled_business_routes(self):
-        self.assertEqual(self.client.get('/docs').status_code, 404)
+    def test_production_disables_interactive_docs(self):
+        # Settings are fixed when app.main is first imported, so other test
+        # modules may already have loaded a non-production app. Check a fresh
+        # interpreter instead of the shared in-process app.
+        env = {**os.environ, 'PRODUCTION': 'true', 'VERCEL': '1'}
+        code = 'from app.main import app; print(app.docs_url, app.redoc_url)'
+        result = subprocess.run([sys.executable, '-c', code], env=env, capture_output=True, text=True,
+                                cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr[-500:])
+        self.assertEqual(result.stdout.strip().splitlines()[-1], 'None None')
+
+    def test_openapi_exposes_only_enabled_business_routes(self):
         paths = self.client.get('/api/v1/openapi.json').json()['paths']
         for path in ['/api/v1/auth/register', '/api/v1/auth/login', '/api/v1/users/profile',
                      '/api/v1/videos/parse', '/api/v1/payments/create', '/api/v1/payments/orders',

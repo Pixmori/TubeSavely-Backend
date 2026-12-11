@@ -426,7 +426,12 @@ async def download(db, user_id, original_url, format_id, include_audio=True, req
         return await youtube_download.download(record, selected, include_audio, user_id=user_id, request=request)
     platform = platform_of(record.original_url)
     headers = _download_headers(record, selected, platform)
-    proxy = (platform_proxy(platform) if platform else settings.VIDEO_PROXY) or None
+    if platform:
+        proxy = platform_proxy(platform) or None
+    else:
+        from app.services.video.platforms.registry import find_parser
+        parser = find_parser(record.original_url or '')
+        proxy = parser.proxy if parser else (settings.VIDEO_PROXY or None)
     if _is_hls_or_dash(selected['url']):
         return await _download_hls_stream(record, selected, headers, proxy)
     session = requests.AsyncSession(
