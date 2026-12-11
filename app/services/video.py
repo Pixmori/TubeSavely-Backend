@@ -9,10 +9,10 @@ import logging
 import httpx
 from app.vendor import yt_dlp
 from app.core.config import settings
-from app.services.video_runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, initialize_youtube_guest
+from app.services.video_runtime import ExtractorLogger, VideoParseError, extraction_error, is_youtube_url, javascript_runtimes, youtube_cookie_file, youtube_proxy, youtube_proxy_candidates, mark_youtube_proxy_bad, mark_youtube_proxy_good, initialize_youtube_guest
 from app.services.youtube_pot import apply_youtube_pot_options
 from app.services.video_urls import extract_url, platform_of
-from app.services import short_video, short_video_dtk
+from app.services import bilibili, short_video, short_video_dtk
 from app.models.video import Video
 from app.schemas.video import VideoCreate, VideoBase, VideoFormatBase
 from app.models.user import User
@@ -122,6 +122,11 @@ async def dispatch(url: str):
                     logger.info('Short video fallback via DTK succeeded for %s', platform)
                     return fallback
                 raise error from None
+        if bilibili.is_bilibili_url(url):
+            try:
+                return await bilibili.parse(url)
+            except VideoParseError as error:
+                logger.warning('Bilibili parse failed (%s); falling back to yt-dlp', error.reason)
         data = await yt_dlp_parse(url)
         if data is None:
             data = openapi_parse(url)
@@ -139,10 +144,25 @@ async def yt_dlp_parse(url: str):
         return await _yt_dlp_parse(url)
     encoded = settings.YOUTUBE_COOKIES_BASE64 if is_youtube_url(url) else ''
     with youtube_cookie_file(encoded) as cookiefile:
-        return await _yt_dlp_parse(url, cookiefile)
+        if not is_youtube_url(url):
+            return await _yt_dlp_parse(url, cookiefile)
+        candidates = youtube_proxy_candidates()
+        last_error = None
+        for proxy in candidates:
+            try:
+                result = await _yt_dlp_parse(url, cookiefile, proxy_override=proxy)
+                mark_youtube_proxy_good(proxy)
+                return result
+            except VideoParseError as error:
+                last_error = error
+                if error.reason not in ('youtube_auth_required', 'video_network_error'):
+                    raise
+                mark_youtube_proxy_bad(proxy)
+                logger.warning('YouTube parse via %s failed (%s); rotating egress', proxy or 'direct', error.reason)
+        raise last_error
 
 
-async def _yt_dlp_parse(url: str, cookie_override=None):
+async def _yt_dlp_parse(url: str, cookie_override=None, proxy_override=None):
     """
     使用yt-dlp解析视频信息
     """
@@ -162,7 +182,7 @@ async def _yt_dlp_parse(url: str, cookie_override=None):
             'extractor_retries': 0,
             'extract_flat': False,  # 修改为False以获取完整的formats信息
             'force_generic_extractor': False,
-             'proxy': youtube_proxy() if is_youtube_url(url) else settings.VIDEO_PROXY,
+             'proxy': (proxy_override if proxy_override is not None else youtube_proxy()) if is_youtube_url(url) else settings.VIDEO_PROXY,
         }
 
         platform = platform_of(url)
@@ -189,7 +209,7 @@ async def _yt_dlp_parse(url: str, cookie_override=None):
                 try:
                     data = ydl.extract_info(url, download=False)
                 except Exception as first_error:
-                    if is_youtube_url(url) and ydl_opts.get('proxy') and extraction_error(first_error).reason == 'video_network_error':
+                    if is_youtube_url(url) and proxy_override is None and ydl_opts.get('proxy') and extraction_error(first_error).reason == 'video_network_error':
                         logger.warning('Configured video proxy failed; trying a direct connection')
                         with yt_dlp.YoutubeDL({**ydl_opts, 'proxy': ''}) as direct_ydl:
                             if not cookies_file:

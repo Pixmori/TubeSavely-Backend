@@ -8,6 +8,8 @@ import logging
 import os
 import shutil
 import tempfile
+import threading
+import time
 import json
 from urllib.parse import urlparse
 
@@ -37,9 +39,52 @@ def is_youtube_url(url):
     return hostname == 'youtu.be' or hostname == 'youtube.com' or hostname.endswith('.youtube.com')
 
 
-def youtube_proxy():
+_proxy_pool_lock = threading.Lock()
+_proxy_pool_cursor = 0
+_proxy_cooldown_until: dict[str, float] = {}
+PROXY_COOLDOWN_SECONDS = 600
+
+
+def youtube_proxies() -> list[str]:
+    """Configured YouTube egress proxies; YOUTUBE_PROXY may be a comma list."""
     from app.core.config import settings
-    return settings.VIDEO_PROXY if settings.YOUTUBE_PROXY is None else settings.YOUTUBE_PROXY
+    raw = settings.VIDEO_PROXY if settings.YOUTUBE_PROXY is None else settings.YOUTUBE_PROXY
+    proxies = [item.strip() for item in (raw or '').split(',') if item.strip()]
+    return proxies or ['']
+
+
+def youtube_proxy_candidates() -> list[str]:
+    """Pool proxies in rotation order, skipping ones cooling down after a block."""
+    global _proxy_pool_cursor
+    proxies = youtube_proxies()
+    if len(proxies) == 1:
+        return proxies
+    now = time.monotonic()
+    with _proxy_pool_lock:
+        start = _proxy_pool_cursor % len(proxies)
+        _proxy_pool_cursor += 1
+        ordered = proxies[start:] + proxies[:start]
+        available = [p for p in ordered if _proxy_cooldown_until.get(p, 0) <= now]
+    return available or ordered
+
+
+def mark_youtube_proxy_bad(proxy: str) -> None:
+    if not proxy:
+        return
+    with _proxy_pool_lock:
+        _proxy_cooldown_until[proxy] = time.monotonic() + PROXY_COOLDOWN_SECONDS
+    logging.getLogger(__name__).warning('YouTube proxy cooling down after block: %s', proxy)
+
+
+def mark_youtube_proxy_good(proxy: str) -> None:
+    if not proxy:
+        return
+    with _proxy_pool_lock:
+        _proxy_cooldown_until.pop(proxy, None)
+
+
+def youtube_proxy():
+    return youtube_proxy_candidates()[0]
 
 
 def initialize_youtube_guest(downloader) -> bool:
