@@ -71,6 +71,7 @@ def _formats_from_page(page: str) -> list[ParsedFormat]:
         formats.append(ParsedFormat(
             format_id=f'xhs-h264-{height or index}',
             url=_unescape(master), height=height, width=number('width'),
+            filesize=number('size'),
         ))
     return formats
 
