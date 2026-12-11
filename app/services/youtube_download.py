@@ -19,7 +19,8 @@ from app.core.config import settings
 from app.vendor import yt_dlp
 from app.services.video_runtime import (
     ExtractorLogger, VideoParseError, extraction_error,
-    javascript_runtimes, youtube_cookie_file, youtube_proxy, initialize_youtube_guest,
+    javascript_runtimes, youtube_cookie_file, youtube_proxy, youtube_proxy_candidates,
+    mark_youtube_proxy_bad, mark_youtube_proxy_good, initialize_youtube_guest,
 )
 from app.services.youtube_pot import apply_youtube_pot_options
 
@@ -155,11 +156,10 @@ def fetch(original_url, selected, directory, include_audio=True, cached_info=Non
         if cookies:
             options['cookiefile'] = cookies
         apply_youtube_pot_options(options, has_cookies=bool(cookies))
-        preferred_proxy = '' if selected.get('direct_download') is True else youtube_proxy()
-        attempts = [(preferred_proxy, cached_info)]
-        if cached_info:
-            attempts.append((preferred_proxy, None))
-        if preferred_proxy:
+        candidates = [''] if selected.get('direct_download') is True else youtube_proxy_candidates()
+        attempts = [(candidates[0], cached_info)]
+        attempts.extend((proxy, None) for proxy in candidates)
+        if candidates[0]:
             attempts.append(('', None))
         for attempt, (proxy, current_info) in enumerate(attempts):
             try:
@@ -170,14 +170,18 @@ def fetch(original_url, selected, directory, include_audio=True, cached_info=Non
                         if not cookies:
                             initialize_youtube_guest(downloader)
                         downloader.extract_info(original_url, download=True)
+                mark_youtube_proxy_good(proxy)
                 break
             except Exception as error:
                 reason = extraction_error(error).reason
                 if current_info and '403' in str(error):
                     logger.warning('Cached YouTube stream was refused; refreshing its manifest')
                     continue
-                if proxy and reason == 'video_network_error' and attempt + 1 < len(attempts):
-                    logger.warning('YouTube download proxy failed; retrying direct')
+                if proxy and reason in ('youtube_auth_required', 'video_network_error') and attempt + 1 < len(attempts):
+                    mark_youtube_proxy_bad(proxy)
+                    logger.warning('YouTube download via %s failed (%s); rotating egress', proxy, reason)
+                    for partial in Path(directory).glob('video.*.part'):
+                        partial.unlink(missing_ok=True)
                     continue
                 logger.warning('YouTube native download failed: %s', reason)
                 if reason == 'youtube_auth_required':
