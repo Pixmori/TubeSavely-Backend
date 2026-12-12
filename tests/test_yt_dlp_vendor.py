@@ -19,7 +19,7 @@ class VendoredYtDlpTests(unittest.TestCase):
             'https://www.tiktok.com/@test/video/1234567890123456789': 'TikTok',
             'https://www.facebook.com/watch/?v=123456789': 'facebook',
         }
-        self.assertEqual(__version__, '2026.11.23')
+        self.assertEqual(__version__, '2026.12.06')
         extractors = gen_extractor_classes()
         with yt_dlp.YoutubeDL({'quiet': True, 'cachedir': False}) as ydl:
             for url, expected in urls.items():
@@ -44,7 +44,7 @@ class VendoredYtDlpTests(unittest.TestCase):
             self.assertTrue(provider.is_available(), 'Install requirements and add Deno to PATH')
             for script in (provider._lib_script, provider._core_script):
                 self.assertEqual(script.source, ScriptSource.PYPACKAGE)
-                self.assertEqual(script.version, '0.8.0')
+                self.assertEqual(script.version, '0.9.0')
             self.assertEqual(provider._run_js_runtime('console.log(JSON.stringify({ok: true}));').strip(), '{"ok":true}')
 
 
