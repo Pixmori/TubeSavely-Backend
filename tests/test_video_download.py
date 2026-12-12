@@ -207,15 +207,18 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_hls_download_uses_ssrf_safe_proxy_and_protocol_whitelist(self):
         import asyncio
-        from pathlib import Path
 
         captured_cmd = []
 
         async def fake_exec(*cmd, **_kwargs):
             captured_cmd.extend(cmd)
-            out_path = Path(cmd[-1])
-            out_path.write_bytes(b'\x00\x00\x00\x18ftypmp42hls')
-            return SimpleNamespace(returncode=0, communicate=AsyncMock(return_value=(b'', b'')), kill=MagicMock())
+            return SimpleNamespace(
+                returncode=0,
+                stdout=SimpleNamespace(read=AsyncMock(side_effect=[b'\x00\x00\x00\x18ftypmp42hls', b''])),
+                stderr=SimpleNamespace(read=AsyncMock(return_value=b'')),
+                wait=AsyncMock(return_value=0),
+                kill=MagicMock(),
+            )
 
         record = SimpleNamespace(original_url='https://media.example/watch', title='hls')
         selected = {'url': 'https://media.example/playlist.m3u8', 'ext': 'mp4'}
@@ -223,8 +226,8 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
              patch.object(asyncio, 'create_subprocess_exec', side_effect=fake_exec):
             resp = await download._download_hls_stream(record, selected, {'Referer': 'https://media.example/'}, None)
             body = b''.join([chunk async for chunk in resp.body_iterator])
-            await resp.background()
         self.assertIn(b'ftyp', body)
+        self.assertEqual(captured_cmd[-1], 'pipe:1')
         self.assertIn('-protocol_whitelist', captured_cmd)
         wl_idx = captured_cmd.index('-protocol_whitelist')
         self.assertEqual(captured_cmd[wl_idx + 1], 'http,https,tcp,tls,crypto')

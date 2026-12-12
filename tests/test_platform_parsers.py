@@ -214,8 +214,8 @@ class TencentTests(unittest.TestCase):
     def test_downgraded_definition_is_labelled_by_actual_quality(self):
         def handle(request):
             return httpx.Response(200, text='QZOutputJson=' + json.dumps({
-                'vl': {'vi': [{'ti': 'Title', 'td': '60', 'ul': {'ui': [
-                    {'url': 'https://cdn/', 'hls': {'pt': 'a.m3u8'}}]}}]},
+                'vl': {'vi': [{'ti': 'Title', 'td': '60', 'fn': 'a.mp4', 'fvkey': 'k1', 'ul': {'ui': [
+                    {'url': 'https://cdn/'}]}}]},
                 'fl': {'fi': [
                     {'name': 'shd', 'sl': 0, 'height': 1080, 'resolution': '1080p'},
                     {'name': 'hd', 'sl': 1, 'height': 720, 'width': 1280, 'resolution': '720p'},
@@ -226,13 +226,14 @@ class TencentTests(unittest.TestCase):
             result = run(registry.run_parser(tencent.TencentParser(), 'https://v.qq.com/x/cover/abc/xyz123.html'))
         self.assertEqual([f['format_id'] for f in result['formats']], ['tencent-hd'])
         self.assertEqual(result['formats'][0]['height'], 720)
+        self.assertEqual(result['formats'][0]['url'], 'https://cdn/a.mp4?vkey=k1')
         self.assertEqual((result['video_id'], result['duration']), ('xyz123', '60'))
 
     def test_vid_extraction(self):
-        self.assertEqual(tencent.extract_vid('https://v.qq.com/x/page/k0012.html'), 'k0012')
-        self.assertEqual(tencent.extract_vid('https://v.qq.com/x/cover/c1/v1.html'), 'v1')
-        self.assertEqual(tencent.extract_vid('https://v.qq.com/x/search?vid=abc'), 'abc')
-        self.assertIsNone(tencent.extract_vid('https://v.qq.com/'))
+        self.assertEqual(tencent.extract_ids('https://v.qq.com/x/page/k0012.html'), ('k0012', None))
+        self.assertEqual(tencent.extract_ids('https://v.qq.com/x/cover/c1/v1.html'), ('v1', 'c1'))
+        self.assertEqual(tencent.extract_ids('https://v.qq.com/x/search?vid=abc'), ('abc', None))
+        self.assertEqual(tencent.extract_ids('https://v.qq.com/'), (None, None))
 
 
 class XiaohongshuTests(unittest.TestCase):
