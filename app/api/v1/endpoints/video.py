@@ -20,6 +20,7 @@ from app.services.video.runtime import VideoParseError
 from app.services.credit import InsufficientCreditsError
 from app.schemas.download import VideoDownloadRequest
 from app.services.video import download as video_download
+from app.services.video.download_limits import ProxyDownload, reserve_proxy_download
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -29,22 +30,30 @@ _download_limiter = ClientRateLimiter(times=10, seconds=60)
 _parse_limiter = ClientRateLimiter(times=1, seconds=5)
 
 
-async def download_rate_limiter(request: Request, response: Response):
+async def proxy_download_budget(
+    request: Request,
+    response: Response,
+    current_user: Optional[User] = Depends(deps.get_optional_current_user),
+):
     await _download_limiter(request, response)
+    async with reserve_proxy_download(request, current_user.id if current_user else None) as budget:
+        yield budget
 
 
 @router.post('/download')
 async def download_video(
     payload: VideoDownloadRequest,
     request: Request,
-    response: Response,
+    budget: ProxyDownload = Depends(proxy_download_budget, scope="request"),
     db: Session = Depends(deps.get_db),
     current_user: Optional[User] = Depends(deps.get_optional_current_user),
 ):
     """Download a format from the user's parse history or recent server parse cache."""
-    await download_rate_limiter(request, response)
     user_id = current_user.id if current_user else None
-    return await video_download.download(db, user_id, payload.url, payload.format_id, payload.include_audio, request=request)
+    return await budget.start(request, lambda: video_download.download(
+        db, user_id, payload.url, payload.format_id, payload.include_audio,
+        request=request, monitor_disconnect=False,
+    ))
 
 
 async def rate_limiter(request: Request, response: Response):

@@ -1,5 +1,6 @@
 import os
 import json
+from pydantic import PositiveInt
 from pydantic_settings import BaseSettings
 
 def load_env_file():
@@ -131,6 +132,10 @@ class Settings(BaseSettings):
     MINIO_SECURE: bool = os.environ.get("MINIO_SECURE", "false").lower() == "true"
 
     VIDEO_PROXY: str = os.environ.get("VIDEO_PROXY", "")
+    VIDEO_PROXY_DOWNLOAD_MAX_CONCURRENCY: PositiveInt = 6
+    VIDEO_PROXY_DOWNLOAD_MAX_PER_CLIENT: PositiveInt = 1
+    VIDEO_PROXY_DOWNLOAD_MAX_MB: PositiveInt = 1024
+    VIDEO_PROXY_DOWNLOAD_MAX_SECONDS: PositiveInt = 900
     YOUTUBE_COOKIES_BASE64: str = os.environ.get("YOUTUBE_COOKIES_BASE64", "")
     YOUTUBE_PROXY: str | None = os.environ.get("YOUTUBE_PROXY")
     YOUTUBE_POT_BASE_URL: str = os.environ.get("YOUTUBE_POT_BASE_URL", "")

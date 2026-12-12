@@ -11,11 +11,13 @@ import time
 from urllib.parse import quote, urlsplit
 
 import imageio_ffmpeg
+from anyio import CancelScope
 from fastapi import HTTPException
 from starlette.background import BackgroundTask
 from starlette.responses import StreamingResponse
 
 from app.core.config import settings
+from app.services.video.download_limits import proxy_download_max_bytes
 from app.vendor import yt_dlp
 from app.services.video.runtime import (
     ExtractorLogger, VideoParseError, extraction_error,
@@ -68,6 +70,9 @@ async def _acquire_download_slots(user_id: int | str, request=None):
     except TimeoutError:
         _release_user_semaphore_ref(user_id, user_sem)
         raise HTTPException(429, 'You already have a YouTube download running. Please wait for it to finish.') from None
+    except BaseException:
+        _release_user_semaphore_ref(user_id, user_sem)
+        raise
 
     try:
         await asyncio.wait_for(_global_download_semaphore.acquire(), timeout=0.05)
@@ -77,6 +82,10 @@ async def _acquire_download_slots(user_id: int | str, request=None):
             user_sem.release()
             _release_user_semaphore_ref(user_id, user_sem)
             raise HTTPException(429, 'The YouTube download queue is full. Please try again shortly.') from None
+    except BaseException:
+        user_sem.release()
+        _release_user_semaphore_ref(user_id, user_sem)
+        raise
 
     _global_waiting_downloads += 1
     try:
@@ -95,6 +104,10 @@ async def _acquire_download_slots(user_id: int | str, request=None):
         _global_waiting_downloads -= 1
 
 
+def _youtube_max_bytes() -> int:
+    return min(settings.YOUTUBE_MAX_FILE_MB * 1024 * 1024, proxy_download_max_bytes())
+
+
 def _validate_download_limits(record, selected):
     try:
         duration = int(float(getattr(record, 'duration', 0) or 0))
@@ -103,7 +116,7 @@ def _validate_download_limits(record, selected):
     if duration and duration > settings.YOUTUBE_MAX_DURATION_SECONDS:
         raise HTTPException(413, 'This video is too long to download through the server.')
 
-    max_bytes = settings.YOUTUBE_MAX_FILE_MB * 1024 * 1024
+    max_bytes = _youtube_max_bytes()
     try:
         estimated = int(selected.get('filesize') or selected.get('filesize_approx') or 0)
     except (TypeError, ValueError):
@@ -128,8 +141,8 @@ def fetch(original_url, selected, directory, include_audio=True, cached_info=Non
     runtime = javascript_runtimes()
     if not runtime:
         raise HTTPException(503, 'The YouTube download runtime is unavailable.')
-    deadline = time.monotonic() + 240
-    max_bytes = settings.YOUTUBE_MAX_FILE_MB * 1024 * 1024
+    deadline = time.monotonic() + min(240, settings.VIDEO_PROXY_DOWNLOAD_MAX_SECONDS)
+    max_bytes = _youtube_max_bytes()
 
     def progress(status):
         if cancel_event is not None and cancel_event.is_set():
@@ -162,6 +175,10 @@ def fetch(original_url, selected, directory, include_audio=True, cached_info=Non
         if candidates[0]:
             attempts.append(('', None))
         for attempt, (proxy, current_info) in enumerate(attempts):
+            if cancel_event is not None and cancel_event.is_set():
+                raise HTTPException(499, 'Client closed the download request.')
+            if time.monotonic() > deadline:
+                raise HTTPException(504, 'YouTube download timed out. Please try again.')
             try:
                 with yt_dlp.YoutubeDL({**options, 'proxy': proxy}) as downloader:
                     if current_info:
@@ -213,22 +230,8 @@ def _guest_slot_key(request) -> str:
     return f"guest:{client_host or 'unknown'}"
 
 
-async def download(record, selected, include_audio=True, user_id: int | None = 0, request=None):
+async def download(record, selected, include_audio=True, user_id: int | None = 0, request=None, *, monitor_disconnect=True):
     _validate_download_limits(record, selected)
-    slot_key = user_id if user_id is not None else _guest_slot_key(request)
-    user_sem = await _acquire_download_slots(slot_key, request=request)
-    temporary = tempfile.TemporaryDirectory(prefix='tubesavely-youtube-')
-    released = False
-
-    def cleanup():
-        nonlocal released
-        temporary.cleanup()
-        if not released:
-            released = True
-            user_sem.release()
-            _global_download_semaphore.release()
-            _release_user_semaphore_ref(slot_key, user_sem)
-
     cached_formats = []
     for candidate in getattr(record, 'formats', None) or []:
         host = (urlsplit(candidate.get('url') or '').hostname or '').lower()
@@ -241,6 +244,28 @@ async def download(record, selected, include_audio=True, user_id: int | None = 0
     cached_info = {'id': getattr(record, 'video_id', None) or 'video',
                    'title': record.title or 'video', 'webpage_url': record.original_url,
                    'extractor': 'youtube', 'formats': cached_formats} if cached_formats and selected.get('download_headers') else None
+    slot_key = user_id if user_id is not None else _guest_slot_key(request)
+    disconnect_request = request if monitor_disconnect else None
+    temporary = tempfile.TemporaryDirectory(prefix='tubesavely-youtube-')
+    try:
+        user_sem = await _acquire_download_slots(slot_key, request=disconnect_request)
+    except BaseException:
+        temporary.cleanup()
+        raise
+    released = False
+
+    def cleanup():
+        nonlocal released
+        if released:
+            return
+        released = True
+        try:
+            temporary.cleanup()
+        finally:
+            user_sem.release()
+            _global_download_semaphore.release()
+            _release_user_semaphore_ref(slot_key, user_sem)
+
     cancel_event = threading.Event()
     fetch_task = asyncio.create_task(asyncio.to_thread(
         fetch,
@@ -255,28 +280,30 @@ async def download(record, selected, include_audio=True, user_id: int | None = 0
     try:
         while not fetch_task.done():
             await asyncio.wait({fetch_task}, timeout=0.25)
-            if request is not None and await request.is_disconnected():
+            if disconnect_request is not None and await disconnect_request.is_disconnected():
                 disconnected = True
                 cancel_event.set()
         path = await fetch_task
         if disconnected:
-            cleanup()
             raise HTTPException(499, 'Client closed the download request.')
+        size = path.stat().st_size
+        if size > _youtube_max_bytes():
+            raise HTTPException(413, 'The prepared video is too large to download through the server.')
     except VideoParseError as error:
         cleanup()
         raise HTTPException(error.code, str(error)) from None
     except asyncio.CancelledError:
         cancel_event.set()
-        fetch_task.add_done_callback(lambda _future: cleanup())
+        # Keep the download slot until the native worker has finished using it.
+        with CancelScope(shield=True):
+            try:
+                await asyncio.gather(fetch_task, return_exceptions=True)
+            finally:
+                cleanup()
         raise
     except BaseException:
         cleanup()
         raise
-
-    max_bytes = settings.YOUTUBE_MAX_FILE_MB * 1024 * 1024
-    if path.stat().st_size > max_bytes:
-        cleanup()
-        raise HTTPException(413, 'The prepared video is too large to download through the server.')
 
     async def body():
         try:
@@ -292,6 +319,6 @@ async def download(record, selected, include_audio=True, user_id: int | None = 0
     mime_type = f'{media_kind}/webm' if extension == 'webm' else ('audio/mp4' if extension == 'm4a' else f'{media_kind}/mp4')
     return StreamingResponse(body(), media_type=mime_type, headers={
         'Content-Disposition': f"attachment; filename=video.{extension}; filename*=UTF-8''{quote(title + path.suffix, safe='')}",
-        'Content-Length': str(path.stat().st_size), 'Cache-Control': 'private, no-store',
+        'Content-Length': str(size), 'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
     }, background=BackgroundTask(cleanup))

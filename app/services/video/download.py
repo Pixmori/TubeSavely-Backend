@@ -16,6 +16,7 @@ from urllib.parse import quote, urljoin, urlsplit
 
 from curl_cffi import requests
 import imageio_ffmpeg
+from anyio import CancelScope
 from fastapi import HTTPException
 from fastapi_limiter import FastAPILimiter
 from starlette.background import BackgroundTask
@@ -23,6 +24,7 @@ from starlette.responses import StreamingResponse
 
 from app.core.config import settings
 from app.models.video import Video
+from app.services.video.download_limits import check_proxy_download_size
 from app.services.video.platforms.douyin_tiktok import USER_AGENT, platform_proxy
 from app.services.video.urls import extract_url, platform_of
 from app.services.video.runtime import VideoParseError, is_youtube_url
@@ -329,9 +331,25 @@ async def _start_ssrf_safe_proxy(upstream_proxy: str | None = None):
                 remote_writer.close()
             client_writer.close()
 
-    server = await asyncio.start_server(handle_client, '127.0.0.1', 0)
+    clients = set()
+
+    def connected(reader, writer):
+        task = asyncio.create_task(handle_client(reader, writer))
+        clients.add(task)
+        task.add_done_callback(clients.discard)
+
+    server = await asyncio.start_server(connected, '127.0.0.1', 0)
     port = server.sockets[0].getsockname()[1]
-    return server, f'http://127.0.0.1:{port}'
+
+    async def close_proxy():
+        server.close()
+        server.close_clients()
+        for task in clients:
+            task.cancel()
+        await asyncio.gather(*clients, return_exceptions=True)
+        await server.wait_closed()
+
+    return close_proxy, f'http://127.0.0.1:{port}'
 
 
 async def _download_hls_stream(record, selected, headers, proxy):
@@ -343,7 +361,7 @@ async def _download_hls_stream(record, selected, headers, proxy):
         for k, v in headers.items()
         if k.lower() in ('user-agent', 'referer', 'origin')
     )
-    proxy_server, local_proxy_url = await _start_ssrf_safe_proxy(proxy)
+    close_proxy, local_proxy_url = await _start_ssrf_safe_proxy(proxy)
     cmd = [
         imageio_ffmpeg.get_ffmpeg_exe(),
         '-y',
@@ -372,26 +390,40 @@ async def _download_hls_stream(record, selected, headers, proxy):
             stderr=asyncio.subprocess.PIPE,
             env=child_env,
         )
-    except Exception:
-        proxy_server.close()
-        await proxy_server.wait_closed()
+    except BaseException:
+        with CancelScope(shield=True):
+            await close_proxy()
         raise
 
     async def drain_stderr():
         try:
-            await proc.stderr.read()
+            while await proc.stderr.read(65536):
+                pass
         except Exception:
             pass
 
     stderr_task = asyncio.create_task(drain_stderr())
+    closed = False
 
     async def cleanup():
-        if proc.returncode is None:
-            proc.kill()
-        await proc.wait()
-        stderr_task.cancel()
-        proxy_server.close()
-        await proxy_server.wait_closed()
+        nonlocal closed
+        if closed:
+            return
+        closed = True
+        with CancelScope(shield=True):
+            try:
+                if proc.returncode is None:
+                    try:
+                        proc.kill()
+                    except ProcessLookupError:
+                        pass
+                    # Drain stdout so a paused subprocess pipe cannot keep wait() blocked.
+                    await proc.stdout.read()
+                await proc.wait()
+            finally:
+                stderr_task.cancel()
+                await asyncio.gather(stderr_task, return_exceptions=True)
+                await close_proxy()
 
     # Fail fast (before committing to a 200 response) if ffmpeg cannot
     # produce anything, e.g. the playlist URL has expired.
@@ -400,6 +432,9 @@ async def _download_hls_stream(record, selected, headers, proxy):
     except asyncio.TimeoutError:
         await cleanup()
         raise HTTPException(502, 'Timed out while downloading media stream.') from None
+    except BaseException:
+        await cleanup()
+        raise
     if not first:
         await cleanup()
         raise HTTPException(502, 'Unable to download from the video platform. Please try again.')
@@ -419,10 +454,11 @@ async def _download_hls_stream(record, selected, headers, proxy):
         chunks(),
         media_type='video/mp4',
         headers=_attachment_headers(record.title, 'mp4'),
+        background=BackgroundTask(cleanup),
     )
 
 
-async def download(db, user_id, original_url, format_id, include_audio=True, request=None):
+async def download(db, user_id, original_url, format_id, include_audio=True, request=None, *, monitor_disconnect=True):
     if user_id is not None:
         try:
             record, selected = owned_format(db, user_id, original_url, format_id)
@@ -433,7 +469,9 @@ async def download(db, user_id, original_url, format_id, include_audio=True, req
     else:
         record, selected = await cached_format(original_url, format_id)
     if is_youtube_url(record.original_url):
-        return await youtube_download.download(record, selected, include_audio, user_id=user_id, request=request)
+        return await youtube_download.download(
+            record, selected, include_audio, user_id=user_id, request=request, monitor_disconnect=monitor_disconnect
+        )
     platform = platform_of(record.original_url)
     headers = _download_headers(record, selected, platform)
     if platform:
@@ -457,11 +495,14 @@ async def download(db, user_id, original_url, format_id, include_audio=True, req
         if closed:
             return
         closed = True
-        if response is not None:
-            if getattr(response, 'quit_now', None) is not None:
-                response.quit_now.set()
-            await response.aclose()
-        await session.close()
+        with CancelScope(shield=True):
+            try:
+                if response is not None:
+                    if getattr(response, 'quit_now', None) is not None:
+                        response.quit_now.set()
+                    await response.aclose()
+            finally:
+                await session.close()
 
     try:
         url = selected['url']
@@ -484,13 +525,14 @@ async def download(db, user_id, original_url, format_id, include_audio=True, req
         media_type = response.headers.get('content-type', '').split(';')[0].strip().lower()
         if not media_type.startswith(('video/', 'audio/')) and media_type not in ('application/octet-stream', 'binary/octet-stream'):
             raise HTTPException(502, 'The platform returned a web page instead of a video file.')
+        content_length = response.headers.get('content-length')
+        size = int(content_length) if content_length and content_length.isascii() and content_length.isdecimal() else None
+        check_proxy_download_size(size)
         iterator = response.aiter_content()
         first = await anext(iterator, b'')
         if not first or first.lstrip().lower().startswith((b'<!doctype', b'<html', b'<?xml', b'{', b'[')):
             raise HTTPException(502, 'The platform did not return a valid media file.')
         extension = selected.get('ext') or 'mp4'
-        content_length = response.headers.get('content-length')
-        size = int(content_length) if content_length and content_length.isdigit() else None
 
         async def chunks():
             try:
@@ -509,9 +551,9 @@ async def download(db, user_id, original_url, format_id, include_audio=True, req
             headers=headers,
             background=BackgroundTask(close),
         )
-    except HTTPException:
-        await close()
-        raise
     except (requests.RequestsError, OSError, TimeoutError):
         await close()
         raise HTTPException(502, 'Unable to download from the video platform. Please try again.') from None
+    except BaseException:
+        await close()
+        raise

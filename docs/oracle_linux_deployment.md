@@ -47,6 +47,8 @@ docker compose logs --tail=100 api
 
 访客反馈按客户端 IP 限制为每分钟 5 次。使用反向代理时，在 `.env.production` 中将 `FORWARDED_ALLOW_IPS` 设为实际连接 API 的可信代理地址或网段，并让代理正确传递 `X-Forwarded-For`，避免所有访客共用代理的额度。
 
+服务器代理下载通过 Redis 共享并发额度。默认全站同时 6 个，每个账号或访客 IP 同时 1 个，单次最多传输 1,024 MiB，准备和传输共用 900 秒。可以在 `.env.production` 中分别调整 `VIDEO_PROXY_DOWNLOAD_MAX_CONCURRENCY`、`VIDEO_PROXY_DOWNLOAD_MAX_PER_CLIENT`、`VIDEO_PROXY_DOWNLOAD_MAX_MB` 和 `VIDEO_PROXY_DOWNLOAD_MAX_SECONDS`。客户端直连平台的下载继续走原路径。
+
 ## 更新
 
 先备份数据库，再执行：

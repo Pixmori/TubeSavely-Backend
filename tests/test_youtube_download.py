@@ -183,7 +183,7 @@ class YouTubeStreamingTests(unittest.IsolatedAsyncioTestCase):
                 with patch.object(video_download.requests, 'AsyncSession') as direct:
                     result = await video_download.download(None, 1, URL, '137')
         self.assertEqual(result, 'fresh-video')
-        refreshed.assert_awaited_once_with(record, selected, True, user_id=1, request=None)
+        refreshed.assert_awaited_once_with(record, selected, True, user_id=1, request=None, monitor_disconnect=True)
         direct.assert_not_called()
 
     async def test_stream_removes_temporary_files_after_delivery(self):

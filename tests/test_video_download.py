@@ -187,7 +187,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_ssrf_safe_proxy_blocks_private_targets(self):
         import asyncio
-        server, proxy_url = await download._start_ssrf_safe_proxy()
+        close_proxy, proxy_url = await download._start_ssrf_safe_proxy()
         try:
             host_port = proxy_url.removeprefix('http://')
             proxy_host, proxy_port = host_port.split(':')
@@ -203,8 +203,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
                 writer.close()
                 self.assertTrue(resp.startswith(b'HTTP/1.1 403 Forbidden'), resp)
         finally:
-            server.close()
-            await server.wait_closed()
+            await close_proxy()
 
     async def test_hls_download_uses_ssrf_safe_proxy_and_protocol_whitelist(self):
         import asyncio
@@ -355,6 +354,7 @@ class DownloadRouteTests(unittest.TestCase):
         app.dependency_overrides[deps.get_db] = lambda: None
         fake_redis = SimpleNamespace(
             evalsha=AsyncMock(return_value=0),
+            eval=AsyncMock(return_value=0),
             script_load=AsyncMock(return_value='sha'),
             get=AsyncMock(return_value=None),
         )
@@ -412,6 +412,7 @@ class DownloadRouteTests(unittest.TestCase):
 
         fake_redis = SimpleNamespace(
             evalsha=AsyncMock(return_value=0),
+            eval=AsyncMock(return_value=0),
             script_load=AsyncMock(return_value='sha'),
             set=AsyncMock(side_effect=fake_set),
             get=AsyncMock(side_effect=fake_get),
