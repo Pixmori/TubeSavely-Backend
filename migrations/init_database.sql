@@ -108,7 +108,7 @@ CREATE TABLE feedbacks (
     type VARCHAR(50) NOT NULL,
     status VARCHAR(50) DEFAULT 'pending',
     ip_address VARCHAR(50),
-    user_id INT NOT NULL,
+    user_id INT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id),

@@ -1,9 +1,9 @@
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, EmailStr, constr
+from pydantic import BaseModel, EmailStr, Field, constr
 
 class FeedbackBase(BaseModel):
-    name: Optional[str] = None
+    name: Optional[str] = Field(default=None, max_length=100)
     email: Optional[EmailStr] = None
     content: constr(min_length=1, max_length=2000)
     status: Optional[str] = 'pending'

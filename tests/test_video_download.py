@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from fastapi_limiter import FastAPILimiter
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -207,15 +208,18 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_hls_download_uses_ssrf_safe_proxy_and_protocol_whitelist(self):
         import asyncio
-        from pathlib import Path
 
         captured_cmd = []
 
         async def fake_exec(*cmd, **_kwargs):
             captured_cmd.extend(cmd)
-            out_path = Path(cmd[-1])
-            out_path.write_bytes(b'\x00\x00\x00\x18ftypmp42hls')
-            return SimpleNamespace(returncode=0, communicate=AsyncMock(return_value=(b'', b'')), kill=MagicMock())
+            return SimpleNamespace(
+                returncode=0,
+                stdout=SimpleNamespace(read=AsyncMock(side_effect=[b'\x00\x00\x00\x18ftypmp42hls', b''])),
+                stderr=SimpleNamespace(read=AsyncMock(return_value=b'')),
+                wait=AsyncMock(return_value=0),
+                kill=MagicMock(),
+            )
 
         record = SimpleNamespace(original_url='https://media.example/watch', title='hls')
         selected = {'url': 'https://media.example/playlist.m3u8', 'ext': 'mp4'}
@@ -223,8 +227,8 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
              patch.object(asyncio, 'create_subprocess_exec', side_effect=fake_exec):
             resp = await download._download_hls_stream(record, selected, {'Referer': 'https://media.example/'}, None)
             body = b''.join([chunk async for chunk in resp.body_iterator])
-            await resp.background()
         self.assertIn(b'ftyp', body)
+        self.assertEqual(captured_cmd[-1], 'pipe:1')
         self.assertIn('-protocol_whitelist', captured_cmd)
         wl_idx = captured_cmd.index('-protocol_whitelist')
         self.assertEqual(captured_cmd[wl_idx + 1], 'http,https,tcp,tls,crypto')
@@ -354,8 +358,8 @@ class DownloadRouteTests(unittest.TestCase):
             script_load=AsyncMock(return_value='sha'),
             get=AsyncMock(return_value=None),
         )
-        with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
-             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'):
+        with patch.object(FastAPILimiter, 'redis', fake_redis), \
+             patch.object(FastAPILimiter, 'lua_sha', 'sha'):
             with TestClient(app) as client:
                 response = client.post('/videos/download', json={'url': URL, 'format_id': 'play'})
         self.assertEqual(response.status_code, 404)
@@ -383,8 +387,8 @@ class DownloadRouteTests(unittest.TestCase):
             set=AsyncMock(),
         )
         parsed = VideoBase(url=URL, title='ok', duration='9', video_id='123', platform='tiktok', formats=[])
-        with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
-             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'), \
+        with patch.object(FastAPILimiter, 'redis', fake_redis), \
+             patch.object(FastAPILimiter, 'lua_sha', 'sha'), \
              patch.object(video_endpoint, 'extract', new=AsyncMock(return_value=parsed)):
             with TestClient(app, client=('198.51.100.25', 5000)) as client:
                 response = client.get('/api/v1/videos/parse', params={'url': URL}, headers={'X-Forwarded-For': '192.0.2.2'})
@@ -432,8 +436,8 @@ class DownloadRouteTests(unittest.TestCase):
         )
         fake_session = SimpleNamespace(get=AsyncMock(return_value=fake_response), close=AsyncMock())
 
-        with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
-             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'), \
+        with patch.object(FastAPILimiter, 'redis', fake_redis), \
+             patch.object(FastAPILimiter, 'lua_sha', 'sha'), \
              patch.object(video_endpoint, 'extract', new=AsyncMock(return_value=parsed)), \
              patch.object(download, 'public_media_url', new=AsyncMock()), \
              patch.object(download.requests, 'AsyncSession', return_value=fake_session):
