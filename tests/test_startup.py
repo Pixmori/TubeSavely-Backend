@@ -12,20 +12,29 @@ os.environ.update({
 })
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from fastapi_limiter import http_default_callback
+from redis.exceptions import ConnectionError as RedisConnectionError
+from sqlalchemy import create_engine, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app.main import app
 from app.core.deps import get_db
+from app.db.session import engine as application_engine
 from app.db.session import get_db as health_db
 from app.db.base_class import Base
+from app.models.feedback import Feedback
+from app.models.user import User
 from app.services.payments.alipay import AlipayService
 from fastapi.middleware.cors import CORSMiddleware
 
 
 class FullBackendTests(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
+        self.engine = create_engine(
+            'sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool,
+            hide_parameters=application_engine.hide_parameters,
+        )
         Base.metadata.create_all(self.engine)
         factory = sessionmaker(bind=self.engine)
 
@@ -36,6 +45,7 @@ class FullBackendTests(unittest.TestCase):
         app.dependency_overrides[get_db] = database
         app.dependency_overrides[health_db] = database
         self.redis = AsyncMock()
+        self.redis.evalsha.return_value = 0
         cors = next(middleware for middleware in app.user_middleware if middleware.cls is CORSMiddleware)
         # Each test owns its CORS fixture regardless of module import order.
         app.middleware_stack = None
@@ -45,6 +55,7 @@ class FullBackendTests(unittest.TestCase):
             patch('app.main.FastAPILimiter.init', new=AsyncMock()),
             patch('app.main.FastAPILimiter.close', new=AsyncMock()),
             patch('app.main.FastAPILimiter.redis', self.redis),
+            patch('app.main.FastAPILimiter.http_callback', http_default_callback),
         ]
         for item in self.patches:
             item.start()
@@ -77,6 +88,93 @@ class FullBackendTests(unittest.TestCase):
                      '/api/v1/credits/', '/api/v1/feedback/']:
             self.assertIn(path, paths)
         self.assertNotIn('/api/v1/tasks/convert', paths)
+        self.assertIn({}, paths['/api/v1/feedback/']['post']['security'])
+
+    def test_feedback_accepts_guests_and_links_signed_in_accounts(self):
+        path = '/api/v1/feedback/'
+        account = {'email': 'feedback-account@example.com', 'username': 'feedback', 'password': 'test-password-123'}
+        self.assertEqual(self.client.post('/api/v1/auth/register', json=account).json()['code'], 200)
+        login = self.client.post('/api/v1/auth/login', json={k: account[k] for k in ['email', 'password']}).json()
+        self.assertEqual(login['code'], 200)
+
+        payload = {'name': 'Contact', 'email': 'reply@example.com', 'content': 'Guest feedback', 'type': 'other'}
+        guest = self.client.post(path, json=payload)
+        self.assertEqual(guest.status_code, 200)
+        self.assertEqual(guest.json()['code'], 200)
+
+        signed_in = self.client.post(
+            path,
+            json={**payload, 'content': 'Signed-in feedback'},
+            headers={'Authorization': 'Bearer ' + login['data']['access_token']},
+        )
+        self.assertEqual(signed_in.status_code, 200)
+        self.assertEqual(signed_in.json()['code'], 200)
+
+        invalid = self.client.post(path, json=payload, headers={'Authorization': 'Bearer invalid-token'})
+        self.assertEqual(invalid.status_code, 401)
+        self.redis.evalsha.assert_awaited_once()
+
+        with sessionmaker(bind=self.engine)() as session:
+            user_id = session.scalar(select(User.id).where(User.email == account['email']))
+            self.assertIsNotNone(user_id)
+            records = session.execute(
+                select(Feedback.content, Feedback.email, Feedback.user_id).order_by(Feedback.id)
+            ).all()
+            self.assertEqual(records, [
+                ('Guest feedback', payload['email'], None),
+                ('Signed-in feedback', payload['email'], user_id),
+            ])
+
+    def test_feedback_returns_http_error_when_storage_fails(self):
+        with patch('app.api.v1.endpoints.feedback.create_feedback', side_effect=SQLAlchemyError('database details')):
+            response = self.client.post('/api/v1/feedback/', json={'content': 'Feedback'})
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()['msg'], 'Failed to submit feedback')
+
+    def test_feedback_write_does_not_log_its_values(self):
+        payload = {'content': 'Private feedback fixture', 'email': 'private-feedback@example.com'}
+        with self.assertLogs('sqlalchemy.engine', level='INFO') as logs:
+            response = self.client.post('/api/v1/feedback/', json=payload)
+        self.assertEqual(response.json()['code'], 200)
+        output = '\n'.join(logs.output)
+        self.assertIn('INSERT INTO feedbacks', output)
+        self.assertNotIn(payload['content'], output)
+        self.assertNotIn(payload['email'], output)
+
+    def test_feedback_rejects_overlong_name_without_logging_input(self):
+        payload = {'name': '访' * 101, 'content': 'Feedback', 'email': 'invalid feedback fixture'}
+        with self.assertLogs('app.core.exceptions', level='ERROR') as logs:
+            response = self.client.post('/api/v1/feedback/', json=payload)
+        data = response.json()
+        self.assertEqual(data['code'], 422)
+        self.assertIn(('body', 'name'), [tuple(error['loc']) for error in data['data']['errors']])
+        output = '\n'.join(logs.output)
+        self.assertIn('string_too_long', output)
+        self.assertNotIn(payload['name'], output)
+        self.assertNotIn(payload['email'], output)
+        with sessionmaker(bind=self.engine)() as session:
+            self.assertIsNone(session.scalar(select(Feedback.id)))
+
+    def test_guest_feedback_is_rate_limited_before_storage(self):
+        self.redis.evalsha.side_effect = [0, 3000]
+        path = '/api/v1/feedback/'
+        payload = {'content': 'Guest feedback'}
+
+        self.assertEqual(self.client.post(path, json=payload).status_code, 200)
+        limited = self.client.post(path, json=payload, headers={'X-Forwarded-For': '192.0.2.5'})
+        self.assertEqual(limited.status_code, 429)
+        self.assertEqual(limited.headers['retry-after'], '3')
+        self.assertEqual(self.redis.evalsha.await_args_list[0], self.redis.evalsha.await_args_list[1])
+        self.assertEqual(self.redis.evalsha.await_args.args[3:], ('5', '60000'))
+        with sessionmaker(bind=self.engine)() as session:
+            self.assertEqual(session.scalars(select(Feedback.content)).all(), ['Guest feedback'])
+
+    def test_guest_feedback_returns_503_when_redis_is_unreachable(self):
+        self.redis.evalsha.side_effect = RedisConnectionError('Redis unavailable')
+        with patch('app.api.v1.endpoints.feedback.create_feedback') as create:
+            response = self.client.post('/api/v1/feedback/', json={'content': 'Feedback'})
+        self.assertEqual(response.status_code, 503)
+        create.assert_not_called()
 
     def test_register_login_profile_and_payment_history(self):
         account = {'email': 'deployment@example.com', 'username': 'deployment', 'password': 'test-password-123'}

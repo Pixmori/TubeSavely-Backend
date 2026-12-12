@@ -17,7 +17,7 @@ class Feedback(Base):
     type = Column(String(50), default="bug_report")  # feedback, bug_report, feature_request
     
     # 外键关联
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     user = relationship("User", back_populates="feedbacks")
     
     # 时间戳

@@ -45,6 +45,8 @@ docker compose logs --tail=100 api
 
 对公网使用时，在 API 前配置 HTTPS 反向代理，并按实际需要开放防火墙端口。Compose 已设置 `restart: unless-stopped`；主机需要启用 Docker 服务自动启动。
 
+访客反馈按客户端 IP 限制为每分钟 5 次。使用反向代理时，在 `.env.production` 中将 `FORWARDED_ALLOW_IPS` 设为实际连接 API 的可信代理地址或网段，并让代理正确传递 `X-Forwarded-For`，避免所有访客共用代理的额度。
+
 ## 更新
 
 先备份数据库，再执行：
@@ -58,3 +60,5 @@ docker compose logs --tail=100 api
 ```
 
 修改 `.env.production` 后，使用 `docker compose up -d --force-recreate api` 重新创建容器，使配置生效。排查连接问题时检查健康接口和日志；不要将包含密钥的完整环境变量输出公开。
+
+数据库已有访客留言时，`allow_guest_feedback` 迁移会拒绝降级。若需回滚应用代码，请在回滚版本的镜像中保留该迁移文件，并保持数据库迁移已应用，否则容器启动时执行的 `alembic upgrade head` 无法识别数据库当前版本。

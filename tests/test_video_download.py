@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from fastapi_limiter import FastAPILimiter
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -357,8 +358,8 @@ class DownloadRouteTests(unittest.TestCase):
             script_load=AsyncMock(return_value='sha'),
             get=AsyncMock(return_value=None),
         )
-        with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
-             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'):
+        with patch.object(FastAPILimiter, 'redis', fake_redis), \
+             patch.object(FastAPILimiter, 'lua_sha', 'sha'):
             with TestClient(app) as client:
                 response = client.post('/videos/download', json={'url': URL, 'format_id': 'play'})
         self.assertEqual(response.status_code, 404)
@@ -386,8 +387,8 @@ class DownloadRouteTests(unittest.TestCase):
             set=AsyncMock(),
         )
         parsed = VideoBase(url=URL, title='ok', duration='9', video_id='123', platform='tiktok', formats=[])
-        with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
-             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'), \
+        with patch.object(FastAPILimiter, 'redis', fake_redis), \
+             patch.object(FastAPILimiter, 'lua_sha', 'sha'), \
              patch.object(video_endpoint, 'extract', new=AsyncMock(return_value=parsed)):
             with TestClient(app, client=('198.51.100.25', 5000)) as client:
                 response = client.get('/api/v1/videos/parse', params={'url': URL}, headers={'X-Forwarded-For': '192.0.2.2'})
@@ -435,8 +436,8 @@ class DownloadRouteTests(unittest.TestCase):
         )
         fake_session = SimpleNamespace(get=AsyncMock(return_value=fake_response), close=AsyncMock())
 
-        with patch.object(video_endpoint.FastAPILimiter, 'redis', fake_redis), \
-             patch.object(video_endpoint.FastAPILimiter, 'lua_sha', 'sha'), \
+        with patch.object(FastAPILimiter, 'redis', fake_redis), \
+             patch.object(FastAPILimiter, 'lua_sha', 'sha'), \
              patch.object(video_endpoint, 'extract', new=AsyncMock(return_value=parsed)), \
              patch.object(download, 'public_media_url', new=AsyncMock()), \
              patch.object(download.requests, 'AsyncSession', return_value=fake_session):

@@ -28,20 +28,27 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     # 保留原始状态码，特别是对于重定向状态码，这样可以确保Authorization头被正确传递
     return JSONResponse(
         status_code=exc.status_code,
-        content=create_error_response(exc.status_code, str(exc.detail))
+        content=create_error_response(exc.status_code, str(exc.detail)),
+        headers=exc.headers,
     )
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     """
     处理请求参数验证异常
     """
-    logger.error(f"Validation error: {str(exc)}")
+    errors = exc.errors()
+    logger.error(
+        "Validation error on %s %s: %s",
+        request.method,
+        request.url.path,
+        [error["type"] for error in errors],
+    )
     return JSONResponse(
         status_code=200,
         content=create_error_response(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "Invalid request parameters",
-            {"errors": exc.errors()}
+            {"errors": errors}
         )
     )
 

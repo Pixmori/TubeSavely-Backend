@@ -9,7 +9,7 @@ class CreditAmount(Base):
     credits = Column(Integer, nullable=False)  # 积分数量
     amount_cny = Column(Float, nullable=False)  # 人民币价格
     amount_usd = Column(Float, nullable=False)  # 美元价格
-    creem_product_id = Column(String, nullable=False)  # Creem产品ID
+    creem_product_id = Column(String().with_variant(String(50), "mysql", "mariadb"), nullable=False)
     is_active = Column(Boolean, default=True)  # 是否激活
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
