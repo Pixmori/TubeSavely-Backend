@@ -77,20 +77,28 @@ class TencentParser(PlatformParser):
         except json.JSONDecodeError:
             return None
 
-    async def _thumbnail(self, client: httpx.AsyncClient, url: str) -> str:
+    async def _thumbnail(self, client: httpx.AsyncClient, vid: str, cid: str | None) -> str:
+        # The desktop play page is a JS shell with no cover data, and the
+        # puui.qpic.cn cover patterns only return a placeholder image.
+        # The mobile play page embeds real cover URLs (new_pic_vt/hz).
+        params = {'vid': vid}
+        if cid:
+            params['cid'] = cid
         try:
-            resp = await client.get(url)
+            resp = await client.get('https://m.v.qq.com/x/m/play', params=params, headers={
+                'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+                              'AppleWebKit/605.1.15 Safari/604.1',
+                'Referer': 'https://m.v.qq.com/',
+            })
         except httpx.HTTPError:
             return ''
-        page = resp.text
-        for pattern in (
-            r'"pic160x90"\s*:\s*"([^"]+)"',
-            r'property="og:image"\s+content="([^"]+)"',
-            r'content="([^"]+)"\s+property="og:image"',
-        ):
-            found = re.search(pattern, page)
+        page = resp.text.replace('\\u002F', '/').replace('\\/', '/')
+        # Prefer the vertical poster: the horizontal one can be a
+        # multi-megabyte PNG.
+        for key in ('new_pic_vt', 'new_pic_hz'):
+            found = re.search(rf'"{key}"\s*:\s*"(https?[^"]+)"', page)
             if found:
-                return found.group(1).replace('\\u002F', '/').replace('\\/', '/')
+                return found.group(1)
         return ''
 
     async def parse(self, url: str) -> ParsedVideo:
@@ -100,7 +108,7 @@ class TencentParser(PlatformParser):
         formats, seen = [], set()
         title, duration = '', 0
         async with self.client() as client:
-            thumbnail = await self._thumbnail(client, url)
+            thumbnail = await self._thumbnail(client, vid, cid)
             for defn in DEFINITIONS:
                 data = await self._getvinfo(client, url, vid, cid, defn)
                 vi_list = (((data or {}).get('vl') or {}).get('vi')) or []
